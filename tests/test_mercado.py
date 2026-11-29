@@ -161,3 +161,64 @@ async def test_una_fila_mala_no_se_lleva_el_lote():
          "texto": "normal", "producto": "Buzz", "precio": 400},
     ])
     assert r["guardadas"] == 2 and r["rechazadas"] == 1
+
+
+# ── Token de lectura para agentes ────────────────────────────────────────────
+
+def _cliente():
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from agent.mercado import router
+
+    app = FastAPI()
+    app.include_router(router)
+    return TestClient(app)
+
+
+async def test_sin_token_no_se_lee_nada(monkeypatch):
+    """Default deny: sin variables configuradas, nadie entra."""
+    monkeypatch.delenv("SCRAPER_TOKEN", raising=False)
+    monkeypatch.delenv("MERCADO_TOKEN", raising=False)
+    c = _cliente()
+    for ruta in ("/observaciones", "/observaciones/resumen"):
+        assert c.get(ruta, headers={"Authorization": "Bearer loquesea"}).status_code == 401
+    # Y tampoco con el header vacio
+    assert c.get("/observaciones/resumen").status_code == 401
+
+
+async def test_el_token_de_lectura_lee_pero_no_escribe(monkeypatch):
+    monkeypatch.setenv("SCRAPER_TOKEN", "token-del-scraper")
+    monkeypatch.setenv("MERCADO_TOKEN", "token-de-lectura")
+    c = _cliente()
+    lectura = {"Authorization": "Bearer token-de-lectura"}
+
+    assert c.get("/observaciones/resumen", headers=lectura).status_code == 200
+    assert c.get("/observaciones", headers=lectura).status_code == 200
+
+    # Pero NO puede escribir: eso sigue siendo solo del scraper
+    r = c.post("/observaciones", headers=lectura,
+               json=[{"fuente": "tiktok", "url": "https://t.co/intruso", "texto": "x"}])
+    assert r.status_code == 401
+
+
+async def test_el_token_del_scraper_sigue_sirviendo_para_todo(monkeypatch):
+    monkeypatch.setenv("SCRAPER_TOKEN", "token-del-scraper")
+    monkeypatch.setenv("MERCADO_TOKEN", "token-de-lectura")
+    c = _cliente()
+    escritura = {"Authorization": "Bearer token-del-scraper"}
+
+    assert c.get("/observaciones/resumen", headers=escritura).status_code == 200
+    r = c.post("/observaciones", headers=escritura,
+               json=[{"fuente": "tiktok", "url": "https://t.co/propio",
+                      "texto": "ok", "producto": "Rex", "precio": 300}])
+    assert r.status_code == 200
+
+
+async def test_un_token_de_lectura_vacio_no_abre_la_puerta(monkeypatch):
+    """La variable declarada pero vacia no debe autorizar un header vacio."""
+    monkeypatch.setenv("SCRAPER_TOKEN", "token-del-scraper")
+    monkeypatch.setenv("MERCADO_TOKEN", "   ")
+    c = _cliente()
+    assert c.get("/observaciones/resumen", headers={"Authorization": "Bearer "}).status_code == 401
+    assert c.get("/observaciones/resumen", headers={"Authorization": "Bearer    "}).status_code == 401
