@@ -72,11 +72,12 @@ def url_catalogo_pdf() -> str | None:
     return f"{base}/catalogo/{ARCHIVO_CATALOGO_PDF}"
 
 
-ARCHIVO_PAQUETES_PDF = "Catalogo_Paquetes_ToyStory_Kicks.pdf"
+# Desde el 29 nov el PDF de la campana de Puebla es el de piezas sueltas ("arma tu paquete").
+ARCHIVO_PAQUETES_PDF = "Catalogo_ToyStory_Kicks.pdf"
 
 
 def url_paquetes_pdf() -> str | None:
-    """URL publica del PDF de paquetes de la campana de Puebla."""
+    """URL publica del PDF de Toy Story de la campana de Puebla."""
     base = url_base()
     if not base:
         return None
