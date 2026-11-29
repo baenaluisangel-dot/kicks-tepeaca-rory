@@ -54,9 +54,9 @@
       "toy-story-buzz-con-alas/03.jpg",
       "toy-story-buzz-con-alas/04.jpg"
     ],
-    "stock": 12,
+    "stock": 11,
     "costo": 465,
-    "comprometido": 3
+    "comprometido": 2
   },
   {
     "id": "toy-story-duo-buzz-alien",
@@ -69,7 +69,7 @@
       "toy-story-duo-buzz-alien/03.jpg",
       "toy-story-duo-buzz-alien/04.jpg"
     ],
-    "stock": 8,
+    "stock": 7,
     "costo": 550,
     "comprometido": 0
   },
@@ -97,9 +97,9 @@
       "toy-story-rex-que-habla/02.jpg",
       "toy-story-rex-que-habla/03.jpg"
     ],
-    "stock": 18,
+    "stock": 17,
     "costo": 320,
-    "comprometido": 2
+    "comprometido": 1
   },
   {
     "id": "toy-story-tiro-al-blanco-peluche",
@@ -112,9 +112,9 @@
       "toy-story-tiro-al-blanco-peluche/03.jpg",
       "toy-story-tiro-al-blanco-peluche/04.jpg"
     ],
-    "stock": 2,
+    "stock": 0,
     "costo": 495,
-    "comprometido": 2
+    "comprometido": 0
   },
   {
     "id": "toy-story-woody-de-tela-que-habla",
@@ -127,7 +127,7 @@
       "toy-story-woody-de-tela-que-habla/03.jpg",
       "toy-story-woody-de-tela-que-habla/04.jpg"
     ],
-    "stock": 12,
+    "stock": 11,
     "costo": 520,
     "comprometido": 4
   },
@@ -141,7 +141,7 @@
       "toy-story-carro-control-remoto-chico/02.jpg",
       "toy-story-carro-control-remoto-chico/03.jpg"
     ],
-    "stock": 3,
+    "stock": 2,
     "costo": 300,
     "comprometido": 0
   },
@@ -156,9 +156,9 @@
       "toy-story-carro-control-remoto-grande/03.jpg",
       "toy-story-carro-control-remoto-grande/04.jpg"
     ],
-    "stock": 3,
+    "stock": 2,
     "costo": 450,
-    "comprometido": 1
+    "comprometido": 0
   },
   {
     "id": "cars-10-coches-de-friccion",

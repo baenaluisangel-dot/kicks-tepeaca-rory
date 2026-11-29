@@ -742,7 +742,7 @@ async def procesar_mensaje(msg: MensajeEntrante):
                 # Se manda el PDF como archivo (en Instagram tambien). Si Instagram lo
                 # rechaza, se cae al enlace como ultimo recurso.
                 # En Instagram el pie de foto sale como un globo aparte (ruido): sin texto.
-                pie = "Catálogo de paquetes Toy Story 🎁" if paquetes else "Catálogo de juguetes de Kicks 🎁"
+                pie = "Catálogo Toy Story 🎁" if paquetes else "Catálogo de juguetes de Kicks 🎁"
                 ok = await proveedor.enviar_documento(
                     msg.telefono,
                     url,
@@ -783,7 +783,7 @@ async def procesar_mensaje(msg: MensajeEntrante):
                     if url_nota and await proveedor.enviar_audio(msg.telefono, url_nota, msg.contexto):
                         fotos_mandadas.append("la nota de voz de bienvenida")
                     texto_para_ia += (
-                        "\n\n[Nota interna: el sistema ya le envió el PDF de paquetes en este "
+                        "\n\n[Nota interna: el sistema ya le envió el catálogo Toy Story en este "
                         "turno; no uses enviar_catalogo.]"
                     )
 

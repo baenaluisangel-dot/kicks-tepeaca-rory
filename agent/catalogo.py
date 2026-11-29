@@ -72,11 +72,12 @@ def url_catalogo_pdf() -> str | None:
     return f"{base}/catalogo/{ARCHIVO_CATALOGO_PDF}"
 
 
-ARCHIVO_PAQUETES_PDF = "Catalogo_Paquetes_ToyStory_Kicks.pdf"
+# Desde el 29 nov el PDF de la campana de Puebla es el de piezas sueltas ("arma tu paquete").
+ARCHIVO_PAQUETES_PDF = "Catalogo_ToyStory_Kicks.pdf"
 
 
 def url_paquetes_pdf() -> str | None:
-    """URL publica del PDF de paquetes de la campana de Puebla."""
+    """URL publica del PDF de Toy Story de la campana de Puebla."""
     base = url_base()
     if not base:
         return None
@@ -170,8 +171,16 @@ def disponible(producto_id: str) -> int:
     return max(0, stock(producto_id) - comprometido(producto_id))
 
 
+# Piezas que Rory NO promueve aunque quede alguna en la tienda (decision del dueno,
+# 29 nov): se dicen "agotadas, llega reabasto la proxima semana". Sacarlas de aqui
+# cuando vuelvan a estar en firme.
+NO_PROMOVER = {"toy-story-duo-woody-y-buzz", "toy-story-tiro-al-blanco-peluche"}
+
+
 def estado_stock(producto_id: str) -> str:
     """agotado | ultimas | ok"""
+    if producto_id in NO_PROMOVER:
+        return "agotado"
     n = disponible(producto_id)
     if n <= 0:
         return "agotado"
@@ -209,6 +218,12 @@ def texto_stock(modo: str = "") -> str:
         lineas.append("AGOTADOS. No los ofrezcas, no los prometas y no los metas en ningun "
                       "paquete. Si te los piden, dilo de una vez y ofrece lo mas parecido "
                       "que si haya: " + "; ".join(sorted(agotados)) + ".")
+    en_reabasto = sorted(nombre(i) for i in NO_PROMOVER if i in PRODUCTOS and i in universo)
+    if en_reabasto:
+        lineas.append("SIN PROMOVER: " + "; ".join(en_reabasto) + ". No los menciones ni los "
+                      "ofrezcas por tu cuenta. Si el cliente pregunta por alguno, dile que de "
+                      "momento esta agotado y que se espera reabasto la proxima semana (sin "
+                      "prometer dia exacto y sin apartarlo), y ofrece lo mas parecido que si haya.")
     if ultimas:
         lineas.append(f"ULTIMAS PIEZAS (queda lo que dice el parentesis). Se venden, pero "
                       "nunca prometas varias ni apartes mas de las que quedan: "
