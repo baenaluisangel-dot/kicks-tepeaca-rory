@@ -103,6 +103,7 @@ from agent.hoja import router as hoja_router
 from agent.mercado import router as mercado_router
 from agent.voz import bucle_clasificar, bucle_voz_semanal
 from agent.panel import bucle_resumen_diario, fecha_bonita, fecha_hoy_iso, router as panel_router
+from agent.comentarios import generar_comentario, usa_ollama
 from agent.providers import obtener_proveedor
 from agent.providers.base import MensajeEntrante
 
@@ -528,7 +529,8 @@ _espera_recuperado: dict[str, tuple[float, float]] = {}
 # ── Comentarios de TikTok ───────────────────────────────────────────────────
 # Un video viral deja cientos de comentarios en horas. Se contestan de a pocos a la
 # vez para no saturar ni a Claude ni a TikTok.
-_sem_comentarios = asyncio.Semaphore(2)
+# Con Ollama (una sola computadora) de a uno; con Claude, de a dos.
+_sem_comentarios = asyncio.Semaphore(1 if usa_ollama() else 2)
 TOPE_COMENTARIO = 150  # TikTok corta los comentarios en 150 caracteres
 
 
@@ -569,13 +571,8 @@ async def _responder_comentario(msg: MensajeEntrante):
     async with _sem_comentarios:
         try:
             usuario = f"@{ctx['autor_usuario']}" if ctx.get("autor_usuario") else "un usuario"
-            video = f"[Video: {ctx['post_texto']}]\n" if ctx.get("post_texto") else ""
-            respuesta, es_real = await generar_respuesta(
-                f"{video}Comentario de {usuario}: {msg.texto}",
-                [],
-                plataforma="tiktok_comentario",
-                modo="puebla",
-            )
+            respuesta = await generar_comentario(usuario, ctx.get("post_texto", ""), msg.texto)
+            es_real = respuesta is not None
             respuesta = (respuesta or "").strip()
             if not es_real or not respuesta or respuesta.upper().startswith("SKIP"):
                 logger.info(f"Comentario de {usuario} sin respuesta ({'SKIP' if es_real else 'fallo'}): {msg.texto[:80]}")

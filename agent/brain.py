@@ -382,19 +382,6 @@ async def generar_respuesta(
             "NO digas que quedo apartado ni agendado, NO prometas dia ni hora.\n"
             "- No des telefonos, enlaces ni cuentas externas.\n"
         )
-    if plataforma == "tiktok_comentario":
-        system_prompt += (
-            "\n\n## Canal actual: COMENTARIO PUBLICO en un video de TikTok — PRIORIDAD sobre todo lo anterior\n"
-            "Estas contestando en publico, debajo de un video, no en un chat. Reglas:\n"
-            "- UNA sola frase, maximo 140 caracteres, sin saltos de linea, sin markdown, maximo 1 emoji.\n"
-            "- Si preguntan precio de una pieza, dalo (precio de lista) y cierra invitando a escribirnos por mensaje, por ejemplo \"Escribenos por mensaje y te ayudamos\". "
-            "Si preguntan donde, cuando o como compran, di que por mensaje les damos los puntos de entrega en Puebla.\n"
-            "- Si preguntan algo que no sabes o por una pieza agotada, no inventes: invitalos a escribir por mensaje.\n"
-            "- NUNCA confirmes existencias, no apartes, no des telefonos, enlaces ni cuentas externas.\n"
-            "- Un halago o un comentario sin pregunta: agradece corto y anima a escribir por mensaje si quieren comprar.\n"
-            "- Insultos, spam, ofertas de terceros o algo que no se puede contestar bien: responde solo la palabra SKIP.\n"
-            "- Responde solo con el texto del comentario (o SKIP), nada mas.\n"
-        )
     if avisar_equipo:
         system_prompt += (
             "\n\n## Pasar con una persona\n"
