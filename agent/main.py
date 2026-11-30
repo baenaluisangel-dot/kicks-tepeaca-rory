@@ -87,7 +87,7 @@ from agent.memory import (  # cola de aprobaciones y bitacora
     registrar_bitacora,
     resolver_espera,
 )
-from agent import calendario, interactivo
+from agent import calendario, citas, interactivo
 from agent.audio import transcribir
 from agent.notificar import (
     avisar_con_botones,
@@ -940,6 +940,33 @@ async def procesar_mensaje(msg: MensajeEntrante):
                         f"{', horario ' + detalle if detalle else ''}.{donde} Dile al cliente que quedo agendada "
                         "y que un companero le confirma la existencia por este chat.")
 
+            def _ahora_min() -> int:
+                n = calendario.ahora_mx()
+                return n.hour * 60 + n.minute
+
+            async def ver_horarios_ruta(fecha: str, ubicacion: str) -> str:
+                """La usa Claude: horarios libres de entrega a domicilio para esa ubicacion."""
+                _, texto = await citas.horarios(fecha, ubicacion, fecha_hoy_iso(), _ahora_min())
+                return texto
+
+            async def agendar_cita_ruta(fecha: str, hora: str, ubicacion: str, nombre: str, pedido: str) -> str:
+                """La usa Claude: guarda la cita de entrega y avisa al dueno al instante."""
+                ok, texto, minuto = await citas.agendar(
+                    fecha, hora, ubicacion, nombre, msg.telefono, pedido, fecha_hoy_iso(), _ahora_min()
+                )
+                if not ok:
+                    return texto
+                await marcar_necesita_persona(msg.telefono, True, f"Cita {fecha} {hora}: {pedido}")
+                await registrar_aviso(msg.telefono, "pedido", f"Cita agendada {fecha} {hora} — {nombre}: {pedido}")
+                logger.info(f"{msg.telefono}: cita agendada {fecha} {hora}")
+                await avisar_dueno(
+                    f"🟢 CITA DE ENTREGA {fecha_bonita(fecha)} · {citas.hora_bonita(minuto)}\n"
+                    f"Cliente: {nombre} — {enlace_cliente(msg.telefono, plataforma)}\n"
+                    f"Ubicación: {ubicacion[:200]}\nPedido: {pedido}"
+                )
+                return (texto + " Confírmale en una frase el día y la hora, y dile que le avisas por este chat cuando andes "
+                        "cerca. NO prometas minutos exactos.")
+
             lista_pendiente: dict = {}
 
             async def lista_zonas_tool() -> str:
@@ -987,6 +1014,8 @@ async def procesar_mensaje(msg: MensajeEntrante):
                 lista_zonas_tool if es_puebla and not es_tiktok else None,
                 lista_dias_tool if es_puebla and not es_tiktok else None,
                 lista_rutas_tool if es_puebla and not es_tiktok else None,
+                ver_horarios=ver_horarios_ruta if es_tiktok and citas.citas_activas() else None,
+                agendar_cita=agendar_cita_ruta if es_tiktok and citas.citas_activas() else None,
             )
 
             enviado = await proveedor.enviar_mensaje(msg.telefono, respuesta, msg.contexto) if respuesta else True

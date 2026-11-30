@@ -14,6 +14,7 @@ from anthropic import AsyncAnthropic
 from dotenv import load_dotenv
 
 from agent.calendario import texto_calendario
+from agent import citas
 from agent.catalogo import (
     PAQUETES_PUEBLA,
     VIDEOS_TOY_STORY,
@@ -214,6 +215,43 @@ HERRAMIENTA_AGENDAR = {
     },
 }
 
+HERRAMIENTA_VER_HORARIOS = {
+    "name": "ver_horarios_ruta",
+    "description": (
+        "Citas de entrega a domicilio en Puebla. Dada la fecha y la ubicacion del cliente, devuelve los horarios "
+        "libres que no se amontonan con otras entregas (la ruta ya esta calculada). Usala cuando el cliente ya "
+        "sabe que quiere y te dio su ubicacion. NUNCA ofrezcas una hora que no salga aqui."
+    ),
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "fecha": {"type": "string", "description": "YYYY-MM-DD de un dia con citas abiertas."},
+            "ubicacion": {"type": "string", "description": "Tal cual la mando el cliente: enlace o pin de ubicacion, o colonia y zona."},
+        },
+        "required": ["fecha", "ubicacion"],
+    },
+}
+
+HERRAMIENTA_AGENDAR_CITA = {
+    "name": "agendar_cita_ruta",
+    "description": (
+        "Agenda la entrega a domicilio en uno de los horarios que salieron en ver_horarios_ruta. Necesitas fecha, "
+        "hora (HH:MM 24 horas), la ubicacion del cliente tal cual la mando, su nombre y el pedido con su total. "
+        "Queda por confirmar existencia; el dueno recibe el aviso al instante."
+    ),
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "fecha": {"type": "string", "description": "YYYY-MM-DD"},
+            "hora": {"type": "string", "description": "HH:MM en 24 horas, ej: 10:30."},
+            "ubicacion": {"type": "string"},
+            "nombre": {"type": "string"},
+            "pedido": {"type": "string", "description": "Piezas y total, ej: 'Jessie + Buzz con alas = $1,740'."},
+        },
+        "required": ["fecha", "hora", "ubicacion", "nombre", "pedido"],
+    },
+}
+
 HERRAMIENTA_EQUIPO = {
     "name": "avisar_equipo",
     "description": (
@@ -336,6 +374,27 @@ def bloque_tiktok() -> str:
         "Solo di que llega la proxima semana de lo que las existencias marcan como SIN PROMOVER; de lo demas no prometas fecha de reabasto.\n"
         "- Si el cliente no sabe que quiere: dile los precios mas pedidos en una linea y pregunta cual le gusta.\n"
     )
+    citas_abiertas = citas.citas_activas()
+    if citas_abiertas:
+        from datetime import date
+        from agent.calendario import nombre_dia
+        dias = ", ".join(f"{nombre_dia(date.fromisoformat(d))} ({d})" for d in citas.config()["dias"])
+        texto += (
+            "\n### AGENDA DE ENTREGAS A DOMICILIO (activa): tu meta es agendar entregas, muchas y bien repartidas\n"
+            f"- Dias con citas abiertas: {dias}. Reparto todo el dia por la ciudad de Puebla y alrededores cercanos.\n"
+            "- Entrega a domicilio SIN COSTO desde 1 pieza dentro de Puebla y sus alrededores cercanos. Se paga al recibir "
+            "(efectivo, transferencia o tarjeta; llevamos terminal). No hay anticipo ni apartado.\n"
+            "- Flujo, una cosa a la vez y en mensajes cortos: 1) que piezas quiere y el total; 2) su ubicacion: pidele que te mande "
+            "el pin de ubicacion (o su colonia y zona si no puede); 3) con la ubicacion llama ver_horarios_ruta y ofrece 2 o 3 horarios "
+            "tal cual salen (si pide un dia sin citas abiertas, ofrece el siguiente que si tenga); 4) cuando elija hora, pide su nombre "
+            "(una sola vez) y llama agendar_cita_ruta; 5) confirma en una frase con dia y hora. "
+            "Si agendar_cita_ruta dice que el horario ya no esta libre, ofrece los que te indique.\n"
+            "- La hora es de la visita planeada: no prometas minutos exactos ni que ya esta apartado el producto. "
+            "Di \"te aviso por aqui cuando ando cerca\". Si el cliente quiere otra hora o cancelar, usa avisar_equipo tipo \"pedido\".\n"
+            "- Si la ubicacion queda lejos (fuera de la ciudad), la herramienta te lo dira: no agendes, avisa al equipo.\n"
+            "- Existencias: todo el catalogo se da como disponible; nunca digas que algo esta agotado ni que no hay. "
+            "Si el cliente pide algo que no esta en la lista de precios, usa avisar_equipo tipo \"duda_producto\" y sigue atendiendo.\n"
+        )
     if ruta_en_vivo():
         texto += (
             "\n### HOY ESTAMOS EN RUTA ENTREGANDO EN PUEBLA (dato real del dueno, modo activo)\n"
@@ -343,17 +402,20 @@ def bloque_tiktok() -> str:
             "contesta lo que pregunto y ofrece UNA vez entregarle hoy: \"Estoy entregando ahorita en Puebla, "
             "¿quieres que te lo lleve? Mandame tu ubicacion y de una vez te agendo\". Si no contesta a eso o dice que no, "
             "no insistas ni repitas la oferta.\n"
-            "- Para cerrar necesitas: las piezas, su nombre y su ubicacion (el pin de ubicacion o la colonia/referencia). "
-            "Pideselo en mensajes separados, una cosa a la vez; si ya dio algo, no se lo vuelvas a pedir. "
-            "Con eso, usa avisar_equipo con tipo \"pedido\" y el motivo EMPEZANDO con \"URGENTE:\" (piezas, total, nombre, ubicacion): "
-            "el dueno recibe el aviso al instante porque va manejando. Luego dile: \"Va, ya te agendo. "
-            "Te aviso por aqui cuando ando cerca\".\n"
-            "- NO prometas una hora ni minutos exactos de llegada, ni digas que ya esta apartado: el dueno confirma existencia y hora por este mismo chat. "
+            + ("- Para cerrar sigue el flujo de la AGENDA DE ENTREGAS de arriba (ver_horarios_ruta y agendar_cita_ruta; para hoy "
+               "los horarios ya cuentan desde dentro de media hora).\n" if citas_abiertas else
+               "- Para cerrar necesitas: las piezas, su nombre y su ubicacion (el pin de ubicacion o la colonia/referencia). "
+               "Pideselo en mensajes separados, una cosa a la vez; si ya dio algo, no se lo vuelvas a pedir. "
+               "Con eso, usa avisar_equipo con tipo \"pedido\" y el motivo EMPEZANDO con \"URGENTE:\" (piezas, total, nombre, ubicacion): "
+               "el dueno recibe el aviso al instante porque va manejando. Luego dile: \"Va, ya te agendo. "
+               "Te aviso por aqui cuando ando cerca\".\n")
+            + "- NO prometas una hora ni minutos exactos de llegada, ni digas que ya esta apartado: el dueno confirma existencia y hora por este mismo chat. "
             "Si el cliente esta lejos (fuera de la ciudad de Puebla y su zona), pregunta su colonia o municipio y avisa al equipo igual: el dueno decide.\n"
-            "- Se paga al recibir. Si te preguntan como pagar: efectivo, transferencia o tarjeta (llevamos terminal). Si preguntan por el envio gratis: gratis con 2 o mas juguetes Toy Story.\n"
-            "- No inventes urgencia: nada de \"se acaban\", \"sube el precio\" ni fechas limite que no existan.\n"
+            "- Se paga al recibir. Si te preguntan como pagar: efectivo, transferencia o tarjeta (llevamos terminal). "
+            + ("La entrega es gratis desde 1 pieza.\n" if citas_abiertas else "Si preguntan por el envio gratis: gratis con 2 o mas juguetes Toy Story.\n")
+            + "- No inventes urgencia: nada de \"se acaban\", \"sube el precio\" ni fechas limite que no existan.\n"
         )
-    else:
+    elif not citas_abiertas:
         texto += (
             "\n### Cierre (hoy no estamos en ruta en vivo)\n"
             "- Para cerrar: junta (mensajes separados, una cosa a la vez) las piezas, su nombre y su zona o colonia en Puebla. "
@@ -380,6 +442,8 @@ async def generar_respuesta(
     lista_zonas=None,
     lista_dias=None,
     lista_rutas=None,
+    ver_horarios=None,
+    agendar_cita=None,
 ) -> tuple[str, bool]:
     """
     Genera una respuesta con Claude.
@@ -470,6 +534,10 @@ async def generar_respuesta(
             herramientas.append(HERRAMIENTA_VER_DIAS)
         if agendar:
             herramientas.append(HERRAMIENTA_AGENDAR)
+        if ver_horarios:
+            herramientas.append(HERRAMIENTA_VER_HORARIOS)
+        if agendar_cita:
+            herramientas.append(HERRAMIENTA_AGENDAR_CITA)
         if avisar_equipo:
             herramientas.append(HERRAMIENTA_EQUIPO)
         if herramientas:
@@ -550,6 +618,15 @@ async def generar_respuesta(
                 resultado = await agendar(
                     d.get("fecha", ""), d.get("zona", ""), d.get("nombre", ""), d.get("pedido", ""),
                     d.get("preferencia_horario", ""), bool(d.get("pieza_suelta", False)),
+                )
+            elif bloque.name == "ver_horarios_ruta" and ver_horarios:
+                d = bloque.input or {}
+                resultado = await ver_horarios(d.get("fecha", ""), d.get("ubicacion", ""))
+            elif bloque.name == "agendar_cita_ruta" and agendar_cita:
+                d = bloque.input or {}
+                resultado = await agendar_cita(
+                    d.get("fecha", ""), d.get("hora", ""), d.get("ubicacion", ""),
+                    d.get("nombre", ""), d.get("pedido", ""),
                 )
             elif bloque.name == "avisar_equipo" and avisar_equipo:
                 d = bloque.input or {}
