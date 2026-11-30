@@ -16,6 +16,16 @@ def ahora_mx() -> datetime:
     return datetime.now(timezone(timedelta(hours=-6)))
 
 
+def saludo_del_dia() -> str:
+    """"buen día" / "buenas tardes" / "buenas noches", segun la hora de Mexico."""
+    h = ahora_mx().hour
+    if h < 12:
+        return "buen día"
+    if h < 19:
+        return "buenas tardes"
+    return "buenas noches"
+
+
 def nombre_dia(d) -> str:
     return f"{DIAS[d.weekday()]} {d.day} de {MESES[d.month - 1]}"
 

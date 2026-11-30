@@ -136,3 +136,50 @@ def test_prompt_prohibe_pedir_la_ubicacion_dos_veces(monkeypatch):
     monkeypatch.setenv("CITAS_DIAS", "2026-12-01")
     t = brain.bloque_tiktok()
     assert "PROHIBIDO pedir la ubicacion dos veces" in t
+
+
+def test_saludo_segun_la_hora(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+
+    from agent import calendario
+
+    def a_las(h):
+        return lambda: datetime(2026, 12, 1, h, 0, tzinfo=timezone(timedelta(hours=-6)))
+
+    for hora, esperado in ((9, "buen día"), (15, "buenas tardes"), (23, "buenas noches")):
+        monkeypatch.setattr(calendario, "ahora_mx", a_las(hora))
+        assert calendario.saludo_del_dia() == esperado
+
+
+def test_oferta_de_entrega_anuncia_el_proximo_dia(monkeypatch):
+    from agent import citas
+
+    monkeypatch.setenv("CITAS_DIAS", "2026-12-01")
+    texto = citas.texto_oferta_entrega("2026-11-29")  # domingo, la ruta es el martes
+    assert "El martes 1 de diciembre reanudamos entregas" in texto
+    assert "toda la ciudad de Puebla" in texto
+
+
+def test_oferta_de_entrega_el_dia_de_la_ruta(monkeypatch):
+    from agent import citas
+
+    monkeypatch.setenv("CITAS_DIAS", "2026-12-01")
+    texto = citas.texto_oferta_entrega("2026-12-01", 10 * 60)  # martes a las 10 AM
+    assert texto.startswith("Hoy estamos entregando")
+
+
+def test_oferta_no_dice_hoy_si_ya_cerro(monkeypatch):
+    """A las 9 de la noche del dia de ruta ya no se ofrece entrega para hoy."""
+    from agent import citas
+
+    monkeypatch.setenv("CITAS_DIAS", "2026-12-01,2026-12-02")
+    texto = citas.texto_oferta_entrega("2026-12-01", 21 * 60)
+    assert "Hoy estamos entregando" not in texto
+    assert "miércoles 2 de diciembre" in texto
+
+
+def test_sin_dias_abiertos_no_hay_oferta(monkeypatch):
+    from agent import citas
+
+    monkeypatch.setenv("CITAS_DIAS", "")
+    assert citas.texto_oferta_entrega("2026-11-29") == ""
