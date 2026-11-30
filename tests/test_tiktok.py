@@ -148,7 +148,7 @@ def test_audio_de_bienvenida_tiktok_nativo_y_con_respaldo(monkeypatch):
     class Prov:
         def __init__(self, nativo): self.nativo, self.textos = nativo, []
         async def enviar_audio(self, t, u, c): return self.nativo
-        async def enviar_mensaje(self, t, m, c): self.textos.append(m); return True
+        async def enviar_mensaje(self, t, m, c): self.textos.append(m); self.ctx = c; return True
 
     monkeypatch.delenv("TIKTOK_AUDIO", raising=False)
     p = Prov(True)
@@ -158,3 +158,11 @@ def test_audio_de_bienvenida_tiktok_nativo_y_con_respaldo(monkeypatch):
     assert p.textos and p.textos[0].endswith("bienvenida.mp3")
     monkeypatch.setenv("TIKTOK_AUDIO", "0")
     assert asyncio.run(main.audio_bienvenida_tiktok(Prov(True), "tt:1", {})) == ""
+
+
+def test_enlace_extra_no_reusa_la_clave_de_la_respuesta():
+    """Regresion: el enlace del audio usaba la misma Idempotency-Key que la respuesta -> 422 y el cliente sin respuesta."""
+    ctx = {"evento_id": "evt-1", "conversation_id": "c"}
+    nuevo = main.contexto_con_clave(ctx, "audio")
+    assert nuevo["evento_id"] == "evt-1-audio" and ctx["evento_id"] == "evt-1"  # no muta el original
+    assert main.contexto_con_clave({}, "x") == {}
