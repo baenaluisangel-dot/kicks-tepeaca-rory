@@ -719,26 +719,17 @@ def contexto_con_clave(contexto: dict, sufijo: str) -> dict:
 
 async def audio_bienvenida_tiktok(prov, telefono: str, contexto: dict) -> str:
     """
-    Primer contacto por TikTok: intenta mandar la nota de voz de bienvenida del dueno.
-    Zernio documenta TikTok como "solo texto o una imagen", asi que primero se prueba como audio
-    nativo y, si TikTok lo rechaza, cae a un enlace (mp3, que abre en cualquier telefono).
-    Retorna "nativo", "enlace" o "" (no se pudo / apagado con TIKTOK_AUDIO=0). El resultado queda en
-    el log para saber que camino funciona de verdad.
+    APAGADO por decision del dueno: TikTok solo acepta imagenes en los DMs (Zernio rechaza el audio
+    con 400 PLATFORM_LIMITATION) y mandar un enlace al mp3 se veia mal. Solo se manda audio si se
+    prende a proposito con TIKTOK_AUDIO=1, y entonces va como audio nativo, sin enlace de respaldo.
+    Retorna "nativo" o "".
     """
-    if (os.getenv("TIKTOK_AUDIO") or "1").strip().lower() in ("0", "false", "no", "off"):
+    if (os.getenv("TIKTOK_AUDIO") or "0").strip().lower() not in ("1", "true", "si", "sí", "on"):
         return ""
     url_ogg = url_audio(ARCHIVO_AUDIO_BIENVENIDA)
-    if not url_ogg:
-        return ""
-    if await prov.enviar_audio(telefono, url_ogg, contexto):
+    if url_ogg and await prov.enviar_audio(telefono, url_ogg, contexto):
         logger.info("TikTok: la nota de voz se mando como audio NATIVO")
         return "nativo"
-    url_mp3 = url_audio(ARCHIVO_AUDIO_BIENVENIDA.rsplit(".", 1)[0] + ".mp3")
-    if url_mp3 and await prov.enviar_mensaje(
-        telefono, f"Te dejo un audio rápido 👇 {url_mp3}", contexto_con_clave(contexto, "audio")
-    ):
-        logger.info("TikTok: el audio nativo fue rechazado; se mando como ENLACE mp3")
-        return "enlace"
     return ""
 
 

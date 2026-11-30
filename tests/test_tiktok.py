@@ -141,23 +141,21 @@ def test_ninguna_foto_pasa_de_3_mb():
     assert not grandes, f"TikTok rechaza imagenes de mas de 3 MB: {grandes[:3]}"
 
 
-def test_audio_de_bienvenida_tiktok_nativo_y_con_respaldo(monkeypatch):
-    monkeypatch.setenv("PUBLIC_URL", "https://rory.example")
+def test_tiktok_no_manda_audio_ni_enlace_de_audio(monkeypatch):
     monkeypatch.setattr(main, "url_audio", lambda a: f"https://rory.example/audios/{a}")
 
     class Prov:
-        def __init__(self, nativo): self.nativo, self.textos = nativo, []
-        async def enviar_audio(self, t, u, c): return self.nativo
-        async def enviar_mensaje(self, t, m, c): self.textos.append(m); self.ctx = c; return True
+        def __init__(self): self.audios, self.textos = [], []
+        async def enviar_audio(self, t, u, c): self.audios.append(u); return False
+        async def enviar_mensaje(self, t, m, c): self.textos.append(m); return True
 
     monkeypatch.delenv("TIKTOK_AUDIO", raising=False)
-    p = Prov(True)
-    assert asyncio.run(main.audio_bienvenida_tiktok(p, "tt:1", {})) == "nativo" and not p.textos
-    p = Prov(False)
-    assert asyncio.run(main.audio_bienvenida_tiktok(p, "tt:1", {})) == "enlace"
-    assert p.textos and p.textos[0].endswith("bienvenida.mp3")
-    monkeypatch.setenv("TIKTOK_AUDIO", "0")
-    assert asyncio.run(main.audio_bienvenida_tiktok(Prov(True), "tt:1", {})) == ""
+    p = Prov()
+    assert asyncio.run(main.audio_bienvenida_tiktok(p, "tt:1", {})) == ""
+    assert not p.audios and not p.textos  # ni intento nativo ni enlace
+    # si se prende a proposito y TikTok lo rechaza, tampoco hay enlace de respaldo
+    monkeypatch.setenv("TIKTOK_AUDIO", "1")
+    assert asyncio.run(main.audio_bienvenida_tiktok(p, "tt:1", {})) == "" and not p.textos
 
 
 def test_enlace_extra_no_reusa_la_clave_de_la_respuesta():
