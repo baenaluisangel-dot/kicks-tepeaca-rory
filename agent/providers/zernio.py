@@ -385,7 +385,7 @@ class ProveedorZernio(ProveedorWhatsApp):
             )
         ]
 
-    def _recordar_envio(self, conversation_id: str, texto: str = "", respuesta=None) -> None:
+    async def _recordar_envio(self, conversation_id: str, texto: str = "", respuesta=None) -> None:
         """
         Guarda lo que Rory acaba de mandar, para no confundirlo con el equipo escribiendo a mano.
         Del texto guarda una huella; de la respuesta de Zernio, el id del mensaje (asi se reconocen
@@ -403,6 +403,14 @@ class ProveedorZernio(ProveedorWhatsApp):
         guardadas = _ENVIADOS.setdefault(conversation_id, [])
         guardadas.extend(marcas)
         del guardadas[:-60]
+        # Tambien a la base: la memoria se pierde al reiniciar y en TikTok es la unica forma
+        # de distinguir los mensajes de Rory de los que escribe el equipo.
+        try:
+            from agent.memory import registrar_envios_rory
+
+            await registrar_envios_rory(conversation_id, marcas)
+        except Exception as e:  # noqa: BLE001 — nunca debe tumbar un envio
+            logger.warning(f"No se pudieron anotar los envios de Rory: {type(e).__name__}")
 
     async def hubo_respuesta_humana(self, contexto: dict, desde) -> bool:
         """
@@ -436,7 +444,13 @@ class ProveedorZernio(ProveedorWhatsApp):
             self._log_campos_lista = True
             logger.info(f"Campos de un mensaje de la lista de Zernio: {sorted(lista[0].keys())}")
         plataforma = (contexto.get("plataforma") or "").lower()
-        enviados = _ENVIADOS.get(conversation_id, [])
+        enviados = set(_ENVIADOS.get(conversation_id, []))
+        try:
+            from agent.memory import marcas_enviadas_por_rory
+
+            enviados |= await marcas_enviadas_por_rory(conversation_id)
+        except Exception as e:  # noqa: BLE001
+            logger.warning(f"No se pudieron leer los envios de Rory: {type(e).__name__}")
         for m in lista:
             if not isinstance(m, dict) or m.get("direction") != "outgoing":
                 continue
@@ -524,7 +538,7 @@ class ProveedorZernio(ProveedorWhatsApp):
             return False
 
         if r.status_code == 200:
-            self._recordar_envio(conversation_id, mensaje, r)
+            await self._recordar_envio(conversation_id, mensaje, r)
             return True
 
         # Zernio responde {"error": ..., "type": ..., "code": ...}.
@@ -597,7 +611,7 @@ class ProveedorZernio(ProveedorWhatsApp):
             return False
 
         if r.status_code == 200:
-            self._recordar_envio(conversation_id, texto, r)
+            await self._recordar_envio(conversation_id, texto, r)
             return True
         logger.error(f"Zernio rechazo la imagen [{r.status_code}]: {r.text[:500]}")
         return False
@@ -642,7 +656,7 @@ class ProveedorZernio(ProveedorWhatsApp):
                 logger.error(f"Error de red mandando la lista a Zernio: {e}")
                 return False
             if r.status_code == 200:
-                self._recordar_envio(conversation_id, "", r)
+                await self._recordar_envio(conversation_id, "", r)
                 return True
             logger.error(f"Zernio rechazo la lista (con message={incluir_message}) [{r.status_code}]: {r.text[:500]}")
         return False
@@ -693,7 +707,7 @@ class ProveedorZernio(ProveedorWhatsApp):
                 logger.error(f"Error de red mandando audio a Zernio: {e}")
                 return False
             if r.status_code == 200:
-                self._recordar_envio(conversation_id, "", r)
+                await self._recordar_envio(conversation_id, "", r)
                 return True
             logger.error(f"Zernio rechazo el audio (voiceNote={como_nota_de_voz}) [{r.status_code}]: {r.text[:500]}")
         return False
@@ -724,7 +738,7 @@ class ProveedorZernio(ProveedorWhatsApp):
             logger.error(f"Error de red mandando video a Zernio: {e}")
             return False
         if r.status_code == 200:
-            self._recordar_envio(conversation_id, "", r)
+            await self._recordar_envio(conversation_id, "", r)
             return True
         logger.error(f"Zernio rechazo el video [{r.status_code}]: {r.text[:500]}")
         return False
@@ -768,7 +782,7 @@ class ProveedorZernio(ProveedorWhatsApp):
             return False
 
         if r.status_code == 200:
-            self._recordar_envio(conversation_id, "", r)
+            await self._recordar_envio(conversation_id, "", r)
             return True
         logger.error(f"Zernio rechazo el documento [{r.status_code}]: {r.text[:500]}")
         return False

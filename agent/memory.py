@@ -91,6 +91,23 @@ class EventoProcesado(Base):
     creado_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora, index=True)
 
 
+class EnvioRory(Base):
+    """
+    Marcas (id o huella de texto) de lo que Rory ya mando en cada conversacion.
+
+    Sirve para no confundir sus propios mensajes con los que el equipo escribe a mano. Se guarda
+    en la base y no solo en memoria, porque en TikTok Zernio no marca quien envio cada mensaje:
+    si esto se perdiera en un reinicio, Rory se tomaria a si mismo por una persona y se pausaria.
+    """
+
+    __tablename__ = "envios_rory"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    conversacion: Mapped[str] = mapped_column(String(200), index=True)
+    marca: Mapped[str] = mapped_column(String(250))
+    creado_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora, index=True)
+
+
 class ConversacionModo(Base):
     """Campana de la que viene cada conversacion ("puebla"). Sin fila = Tepeaca."""
 
@@ -991,6 +1008,38 @@ async def liberar_evento(evento_id: str):
         return
     async with async_session() as session:
         await session.execute(delete(EventoProcesado).where(EventoProcesado.evento_id == evento_id))
+        await session.commit()
+
+
+async def registrar_envios_rory(conversacion: str, marcas: list[str]):
+    """Anota lo que Rory acaba de mandar en esa conversacion."""
+    if not conversacion or not marcas:
+        return
+    async with async_session() as session:
+        for marca in marcas:
+            session.add(EnvioRory(conversacion=conversacion, marca=marca[:250], creado_en=ahora()))
+        await session.commit()
+
+
+async def marcas_enviadas_por_rory(conversacion: str) -> set[str]:
+    """Lo que Rory mando en esa conversacion en los ultimos dias."""
+    if not conversacion:
+        return set()
+    async with async_session() as session:
+        resultado = await session.execute(
+            select(EnvioRory.marca)
+            .where(EnvioRory.conversacion == conversacion)
+            .order_by(EnvioRory.id.desc())
+            .limit(80)
+        )
+        return set(resultado.scalars().all())
+
+
+async def limpiar_envios_rory(dias: int = 3):
+    """Borra las marcas viejas: solo sirven para comparar contra mensajes recientes."""
+    limite = ahora() - timedelta(days=dias)
+    async with async_session() as session:
+        await session.execute(delete(EnvioRory).where(EnvioRory.creado_en < limite))
         await session.commit()
 
 

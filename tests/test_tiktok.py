@@ -321,5 +321,29 @@ def test_foto_que_mando_rory_no_pausa(monkeypatch):
         def json():
             return {"message": {"id": "msg-foto-rory"}}
 
-    prov._recordar_envio("c5", "", RespuestaFalsa)
+    asyncio.run(prov._recordar_envio("c5", "", RespuestaFalsa))
+    assert asyncio.run(prov.hubo_respuesta_humana(ctx, ahora - timedelta(minutes=5))) is False
+
+
+def test_los_envios_de_rory_sobreviven_al_reinicio(monkeypatch):
+    """Tras un reinicio la memoria queda vacia: las marcas se leen de la base."""
+    import asyncio
+    from datetime import datetime, timedelta, timezone
+
+    ahora = datetime.now(timezone.utc)
+    zernio = _lista_zernio(monkeypatch, [{
+        "direction": "outgoing", "platform": "tiktok", "sentVia": None,
+        "id": "msg-de-rory", "text": "Te comparto el catálogo 👇",
+        "sentAt": ahora.isoformat(),
+    }])
+    monkeypatch.setattr(zernio, "_ENVIADOS", {})  # como despues de reiniciar
+
+    async def guardadas(_conversacion):
+        return {"id:msg-de-rory"}
+
+    import agent.memory as memoria
+
+    monkeypatch.setattr(memoria, "marcas_enviadas_por_rory", guardadas)
+    prov = zernio.ProveedorZernio()
+    ctx = {"conversation_id": "c6", "plataforma": "tiktok"}
     assert asyncio.run(prov.hubo_respuesta_humana(ctx, ahora - timedelta(minutes=5))) is False

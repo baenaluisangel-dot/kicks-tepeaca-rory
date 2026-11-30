@@ -76,6 +76,7 @@ from agent.memory import (
     reanudar,
     inicializar_db,
     liberar_evento,
+    limpiar_envios_rory,
     limpiar_eventos_viejos,
     marcar_evento_procesado,
     obtener_historial,
@@ -157,6 +158,7 @@ async def lifespan(app: FastAPI):
     """Prepara la base de datos y chequea el proveedor al arrancar."""
     await inicializar_db()
     await limpiar_eventos_viejos()
+    await limpiar_envios_rory()
     logger.info("Base de datos lista")
     await recuperar_pendientes()
     asyncio.create_task(bucle_resumen_diario())
