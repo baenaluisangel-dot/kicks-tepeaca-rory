@@ -846,6 +846,18 @@ async def procesar_mensaje(msg: MensajeEntrante):
 
             async def enviar_catalogo(tipo: str = "") -> str:
                 """La usa Claude (herramienta enviar_catalogo) para mandar el PDF del catalogo."""
+                if es_tiktok:
+                    # TikTok no recibe PDF (solo texto o una imagen): el catalogo va como enlace.
+                    enlace = (os.getenv("TIKTOK_CATALOGO_URL") or "").strip() or url_paquetes_pdf()
+                    if not enlace:
+                        return "ERROR: no hay URL publica configurada para el catalogo."
+                    if await proveedor.enviar_mensaje(
+                        msg.telefono, f"Te comparto el catálogo 👇 {enlace}",
+                        contexto_con_clave(msg.contexto, "catalogo"),
+                    ):
+                        fotos_mandadas.append("el catálogo de piezas en enlace")
+                        return "OK: catalogo enviado como enlace."
+                    return "ERROR: no se pudo enviar el catalogo. Ofrece que el equipo se lo manda."
                 paquetes = es_puebla and tipo != "juguetes"
                 url = url_paquetes_pdf() if paquetes else url_catalogo_pdf()
                 archivo = ARCHIVO_PAQUETES_PDF if paquetes else ARCHIVO_CATALOGO_PDF
@@ -880,11 +892,6 @@ async def procesar_mensaje(msg: MensajeEntrante):
             # En Puebla el PDF de paquetes se manda SIEMPRE en el primer turno, sin depender
             # de que el modelo decida usar la herramienta.
             texto_para_ia = msg.texto
-            if es_tiktok:
-                # En TikTok el catalogo viaja como enlace en el texto (no se puede mandar el PDF).
-                enlace = (os.getenv("TIKTOK_CATALOGO_URL") or "").strip() or url_paquetes_pdf()
-                if enlace:
-                    texto_para_ia += f"\n\n[Nota interna: link del catálogo Toy Story para mandar si lo piden: {enlace}]"
             # Un numero con historial de Tepeaca (apartado, juguetes sueltos) contaminaria las
             # respuestas: en Puebla solo se usa el historial desde que se mando el PDF de paquetes.
             if es_puebla and not es_tiktok:
@@ -904,6 +911,13 @@ async def procesar_mensaje(msg: MensajeEntrante):
                         "turno; no uses enviar_catalogo.]"
                     )
 
+            if es_tiktok and not historial:
+                # Primer contacto: el catalogo (enlace) sale solo, sin depender de que Rory lo decida.
+                if (await enviar_catalogo()).startswith("OK"):
+                    texto_para_ia += (
+                        "\n\n[Nota interna: el sistema ya le envió el catálogo (enlace) en este turno: no uses "
+                        "enviar_catalogo ni escribas links. Contesta lo que preguntó, con precios si los pide.]"
+                    )
             if es_tiktok and not historial:
                 if await audio_bienvenida_tiktok(proveedor, msg.telefono, msg.contexto):
                     fotos_mandadas.append("la nota de voz de bienvenida")
@@ -1043,7 +1057,7 @@ async def procesar_mensaje(msg: MensajeEntrante):
                 texto_para_ia,
                 historial,
                 enviar_foto,
-                None if es_tiktok else enviar_catalogo,
+                enviar_catalogo,
                 plataforma,
                 modo,
                 avisar_equipo,

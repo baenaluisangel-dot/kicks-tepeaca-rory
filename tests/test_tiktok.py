@@ -164,3 +164,11 @@ def test_enlace_extra_no_reusa_la_clave_de_la_respuesta():
     nuevo = main.contexto_con_clave(ctx, "audio")
     assert nuevo["evento_id"] == "evt-1-audio" and ctx["evento_id"] == "evt-1"  # no muta el original
     assert main.contexto_con_clave({}, "x") == {}
+
+
+def test_prompt_tiktok_manda_catalogo_y_precios_sin_pedirlo():
+    from agent import brain
+
+    t = brain.bloque_tiktok()
+    assert "enviar_catalogo" in t and "Nunca escribas links" in t
+    assert "Alien 350" in t and "no preguntes de nuevo" in t
