@@ -343,6 +343,39 @@ def _validar_fecha(fecha: str, cfg: dict, hoy_iso: str) -> str | None:
     return None
 
 
+def texto_oferta_entrega(hoy_iso: str = "", ahora_min: int | None = None) -> str:
+    """
+    El segundo mensaje del primer contacto: si hoy hay ruta, se ofrece entrega hoy mismo;
+    si no, se anuncia el proximo dia con entregas abiertas. Vacio si no hay ninguno.
+    """
+    from datetime import date
+
+    from agent.calendario import ahora_mx, nombre_dia
+
+    cfg = config()
+    dias = sorted(cfg["dias"])
+    if not dias:
+        return ""
+    ahora = ahora_mx()
+    hoy = hoy_iso or ahora.date().isoformat()
+    minuto = ahora.hour * 60 + ahora.minute if ahora_min is None else ahora_min
+
+    if hoy in dias and minuto < cfg["fin"]:
+        return (
+            "Hoy estamos entregando en toda la ciudad de Puebla. Si te interesa algún producto o paquete, "
+            "avísanos y te lo pasamos a dejar hoy mismo."
+        )
+
+    futuros = [d for d in dias if d > hoy]
+    if not futuros:
+        return ""
+    return (
+        f"El {nombre_dia(date.fromisoformat(futuros[0]))} reanudamos entregas a partir de las "
+        f"{hora_bonita(cfg['inicio'])} en toda la ciudad de Puebla. Si te interesa algún producto o paquete, "
+        "avísanos y te lo entregamos ese mismo día."
+    )
+
+
 async def horarios(fecha: str, ubicacion: str, hoy_iso: str, ahora_min: int) -> tuple[bool, str]:
     """Opciones de horario para esa fecha y ubicacion. Retorna (ok, texto para Claude)."""
     cfg = config()

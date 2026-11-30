@@ -396,3 +396,30 @@ def test_prompt_no_junta_dos_piezas_en_un_precio():
     t = brain.bloque_tiktok()
     assert "Jessie 840, Woody 840" in t
     assert "Un precio por pieza, siempre" in t
+
+
+def test_prompt_prohibe_presentarse():
+    """Nada de 'Soy Rory del equipo de Kicks' ni '¿Te interesa algún modelo?'."""
+    import yaml
+
+    from agent import brain
+
+    t = brain.bloque_tiktok()
+    assert "PROHIBIDO presentarte" in t
+
+    with open("config/prompts.yaml", encoding="utf-8") as f:
+        general = yaml.safe_load(f)["system_prompt"]
+    assert "NUNCA te presentes" in general
+    assert "preséntate y pregunta qué quiere ver" not in general
+
+
+def test_ningun_saludo_se_presenta_como_rory():
+    """Los textos de saludo del prompt no deben presentar a Rory."""
+    import yaml
+
+    with open("config/prompts.yaml", encoding="utf-8") as f:
+        general = yaml.safe_load(f)["system_prompt"]
+    # Solo puede aparecer dentro de la prohibición, no como saludo a usar
+    for linea in general.split("\n"):
+        if "Soy Rory" in linea:
+            assert "NUNCA te presentes" in linea, f"saludo con presentación: {linea[:90]}"

@@ -914,13 +914,25 @@ async def procesar_mensaje(msg: MensajeEntrante):
                     )
 
             if es_tiktok and not historial and not es_solo_acuse(msg.texto):
-                # Primer contacto: el catalogo (enlace) sale solo, sin depender de que Rory lo decida.
-                # Si el primer mensaje es solo un "gracias"/"ok" (el equipo ya le escribio a mano), no se manda.
-                if (await enviar_catalogo()).startswith("OK"):
-                    texto_para_ia += (
-                        "\n\n[Nota interna: el sistema ya le envió el catálogo (enlace) en este turno: no uses "
-                        "enviar_catalogo ni escribas links. Contesta lo que preguntó, con precios si los pide.]"
-                    )
+                # Primer contacto: saludo con el catalogo y, enseguida, la oferta de entrega. Salen solos,
+                # sin depender de que Rory lo decida. Si el primer mensaje es solo un "gracias"/"ok"
+                # (el equipo ya le escribio a mano), no se manda nada.
+                enlace_catalogo = (os.getenv("TIKTOK_CATALOGO_URL") or "").strip() or url_paquetes_pdf()
+                if enlace_catalogo and await proveedor.enviar_mensaje(
+                    msg.telefono,
+                    f"Hola, {calendario.saludo_del_dia()} 🤠 Te compartimos el catálogo:\n{enlace_catalogo}",
+                    contexto_con_clave(msg.contexto, "catalogo"),
+                ):
+                    fotos_mandadas.append("el catálogo de piezas en enlace")
+                    nota = ("\n\n[Nota interna: el sistema ya le mandó el saludo con el catálogo (enlace) en este "
+                            "turno: no uses enviar_catalogo, no escribas links y no vuelvas a saludar.")
+                    oferta = citas.texto_oferta_entrega()
+                    if oferta and await proveedor.enviar_mensaje(
+                        msg.telefono, oferta, contexto_con_clave(msg.contexto, "oferta")
+                    ):
+                        nota += " También le avisó ya cuándo entregamos: no se lo repitas."
+                    nota += " Contesta lo que preguntó, con precios si los pide.]"
+                    texto_para_ia += nota
             if es_tiktok and not historial:
                 if await audio_bienvenida_tiktok(proveedor, msg.telefono, msg.contexto):
                     fotos_mandadas.append("la nota de voz de bienvenida")
