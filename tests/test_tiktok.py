@@ -93,3 +93,14 @@ def test_prompt_de_tiktok_cambia_con_ruta_en_vivo(monkeypatch):
     assert "NO prometas una hora" in vivo and "No inventes urgencia" in vivo
     # el tono siempre es el del equipo, corto y sin presentarse como asistente
     assert "plural" in vivo and "no te presentes como asistente virtual" in vivo
+
+
+def test_id_largo_de_tiktok_cabe_en_la_base():
+    from agent.providers.zernio import clave_tiktok
+
+    largo = "+ZME6I3/T1QdfuEjZhscqKv1liqtXxv9yFM3mxeIDZxzg6pgGH2oI2x+7/F7xYH8"
+    k = clave_tiktok(largo)
+    assert len(k) <= 50 and k.startswith("tt:")
+    assert k == clave_tiktok(largo)  # estable: la misma persona, la misma conversacion
+    assert clave_tiktok("6b0cf4407baf404f3c98f005") == "tt:6b0cf4407baf404f3c98f005"
+    assert clave_tiktok("") == "tt:"

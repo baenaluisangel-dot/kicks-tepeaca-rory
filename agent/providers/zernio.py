@@ -22,6 +22,19 @@ from agent.providers.base import MensajeEntrante, ProveedorWhatsApp
 
 logger = logging.getLogger("agentkit")
 
+def clave_tiktok(identificador: str) -> str:
+    """
+    Clave de conversacion de TikTok ("tt:" + id). Los ids de TikTok pueden medir ~64 caracteres y la
+    columna `telefono` de la base solo acepta 50: si no cabe, se usa un hash corto y estable
+    (el mismo id da siempre la misma clave).
+    """
+    if not identificador:
+        return "tt:"
+    if len(identificador) <= 40:
+        return "tt:" + identificador
+    return "tt:" + hashlib.sha1(identificador.encode("utf-8")).hexdigest()[:24]
+
+
 BASE_URL_POR_DEFECTO = "https://zernio.com/api/v1"
 
 
@@ -157,7 +170,7 @@ class ProveedorZernio(ProveedorWhatsApp):
         elif plataforma == "tiktok":
             # TikTok tampoco da telefono. Solo se contesta texto: una imagen o un video
             # compartido llega sin texto y se ignora.
-            telefono = "tt:" + (remitente.get("id") or "")
+            telefono = clave_tiktok(remitente.get("contactId") or remitente.get("id") or "")
             logger.info(f"DM de TikTok: campos sender {sorted(remitente.keys())}")
             if not texto.strip():
                 logger.info("Mensaje de TikTok sin texto (imagen, video o similar): se ignora")
@@ -234,7 +247,7 @@ class ProveedorZernio(ProveedorWhatsApp):
         )
         return [
             MensajeEntrante(
-                telefono="tt:" + (autor.get("id") or ""),
+                telefono=clave_tiktok(autor.get("id") or ""),
                 texto=comentario.get("text") or "",
                 mensaje_id=comentario.get("id") or "",
                 # isOwnAccount=True: lo escribio la cuenta del negocio (una respuesta de Rory)
@@ -322,7 +335,7 @@ class ProveedorZernio(ProveedorWhatsApp):
         elif plataforma == "facebook":
             telefono = "fb:" + contacto
         elif plataforma == "tiktok":
-            telefono = "tt:" + contacto
+            telefono = clave_tiktok(contacto)
         else:
             telefono = str(telefono_wa).lstrip("+") or contacto
         logger.info(
