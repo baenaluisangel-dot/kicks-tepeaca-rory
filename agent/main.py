@@ -32,6 +32,7 @@ from agent.catalogo import (
     VIDEOS_TOY_STORY,
     ZONAS_PUEBLA,
     url_video,
+    texto_catalogos,
     url_paquetes_pdf,
     obtener_producto,
     pie_de_foto,
@@ -852,15 +853,23 @@ async def procesar_mensaje(msg: MensajeEntrante):
                     # TikTok no recibe PDF (solo texto o una imagen): el catalogo va como enlace.
                     if tipo == "nuevos":
                         enlace = (os.getenv("CATALOGO_NUEVOS_URL") or "").strip()
-                    else:
+                        cuerpo = f"Te comparto el catálogo de Paw Patrol y Monster Jam 👇 {enlace}"
+                    elif tipo == "juguetes":
+                        enlace = url_catalogo_pdf()
+                        cuerpo = f"Te comparto el catálogo de juguetes en general 👇 {enlace}"
+                    elif tipo == "paquetes":
                         enlace = (os.getenv("TIKTOK_CATALOGO_URL") or "").strip() or url_paquetes_pdf()
+                        cuerpo = f"Te comparto el catálogo de Toy Story 👇 {enlace}"
+                    else:
+                        # Sin tipo: quiere verlo todo, van los tres con su etiqueta.
+                        enlace = texto_catalogos()
+                        cuerpo = f"Te comparto los catálogos 👇\n\n{enlace}"
                     if not enlace:
                         return "ERROR: no hay URL publica configurada para el catalogo."
                     if await proveedor.enviar_mensaje(
-                        msg.telefono, f"Te comparto el catálogo 👇 {enlace}",
-                        contexto_con_clave(msg.contexto, "catalogo"),
+                        msg.telefono, cuerpo, contexto_con_clave(msg.contexto, f"catalogo-{tipo or 'todos'}"),
                     ):
-                        fotos_mandadas.append("el catálogo de piezas en enlace")
+                        fotos_mandadas.append("el catálogo en enlace")
                         return "OK: catalogo enviado como enlace."
                     return "ERROR: no se pudo enviar el catalogo. Ofrece que el equipo se lo manda."
                 if tipo == "nuevos":
@@ -932,15 +941,16 @@ async def procesar_mensaje(msg: MensajeEntrante):
                 # Primer contacto: saludo con el catalogo y, enseguida, la oferta de entrega. Salen solos,
                 # sin depender de que Rory lo decida. Si el primer mensaje es solo un "gracias"/"ok"
                 # (el equipo ya le escribio a mano), no se manda nada.
-                enlace_catalogo = (os.getenv("TIKTOK_CATALOGO_URL") or "").strip() or url_paquetes_pdf()
-                if enlace_catalogo and await proveedor.enviar_mensaje(
+                lista_catalogos = texto_catalogos()
+                if lista_catalogos and await proveedor.enviar_mensaje(
                     msg.telefono,
-                    f"Hola, {calendario.saludo_del_dia()} 🤠 Te compartimos el catálogo:\n{enlace_catalogo}",
+                    f"Hola, {calendario.saludo_del_dia()} 🤠 Te compartimos los catálogos:\n\n{lista_catalogos}",
                     contexto_con_clave(msg.contexto, "catalogo"),
                 ):
                     fotos_mandadas.append("el catálogo de piezas en enlace")
-                    nota = ("\n\n[Nota interna: el sistema ya le mandó el saludo con el catálogo (enlace) en este "
-                            "turno: no uses enviar_catalogo, no escribas links y no vuelvas a saludar.")
+                    nota = ("\n\n[Nota interna: el sistema ya le mandó el saludo con los tres catálogos (Toy Story, "
+                            "juguetes en general, y Paw Patrol y Monster Jam) en este turno: no uses enviar_catalogo, "
+                            "no escribas links y no vuelvas a saludar.")
                     oferta = citas.texto_oferta_entrega()
                     if oferta and await proveedor.enviar_mensaje(
                         msg.telefono, oferta, contexto_con_clave(msg.contexto, "oferta")
