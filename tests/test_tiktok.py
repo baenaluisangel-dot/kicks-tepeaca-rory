@@ -423,3 +423,12 @@ def test_ningun_saludo_se_presenta_como_rory():
     for linea in general.split("\n"):
         if "Soy Rory" in linea:
             assert "NUNCA te presentes" in linea, f"saludo con presentación: {linea[:90]}"
+
+
+def test_prompt_exige_una_sola_pregunta_y_cortar_ahi():
+    from agent import brain
+
+    t = brain.bloque_tiktok()
+    assert "UNA sola pregunta por mensaje" in t
+    assert "Deja que el cliente conteste" in t
+    assert "sobra todo lo que va despues de \"¿Te agendo?\"" in t
