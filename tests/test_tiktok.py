@@ -372,3 +372,27 @@ def test_prompt_tiktok_prohibe_decir_sin_descuento():
     texto = brain.bloque_tiktok()
     assert "PROHIBIDO decir o insinuar" in texto
     assert "nunca menciones la palabra descuento" in texto
+
+
+def test_prompt_tiktok_exige_respuestas_cortas_y_directas():
+    """Las reglas de brevedad y los ejemplos tienen que estar en el prompt."""
+    from agent import brain
+
+    t = brain.bloque_tiktok()
+    assert "COMO CONTESTAR" in t
+    assert "MAXIMO 2 frases" in t
+    assert "NUNCA respondas una pregunta con otra pregunta" in t
+    assert "ASI SI:" in t and "ASI NO" in t
+    # El ejemplo de lo que NO hay que hacer: preguntar cual Buzz en vez de dar el precio
+    assert "¿Te refieres al Buzz con alas" in t
+    # Si nombran una pieza, no se recita el catalogo
+    assert "Si nombro una pieza, contesta solo el precio de esa." in t
+
+
+def test_prompt_no_junta_dos_piezas_en_un_precio():
+    """'Jessie y Woody 840' se entiende como las dos por 840: cada pieza lleva su precio."""
+    from agent import brain
+
+    t = brain.bloque_tiktok()
+    assert "Jessie 840, Woody 840" in t
+    assert "Un precio por pieza, siempre" in t
