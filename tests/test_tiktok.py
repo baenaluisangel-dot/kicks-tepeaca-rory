@@ -366,3 +366,9 @@ def test_es_solo_acuse():
         assert brain.es_solo_acuse(t), t
     for t in ("Gracias, cuánto cuesta el Buzz", "hola cuánto cuesta el combo", ""):
         assert not brain.es_solo_acuse(t), t
+def test_prompt_tiktok_prohibe_decir_sin_descuento():
+    from agent import brain
+
+    texto = brain.bloque_tiktok()
+    assert "PROHIBIDO decir o insinuar" in texto
+    assert "nunca menciones la palabra descuento" in texto
