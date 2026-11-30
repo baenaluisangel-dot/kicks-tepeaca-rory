@@ -504,16 +504,21 @@ class ProveedorZernio(ProveedorWhatsApp):
             ruta = url.split("/fotos/", 1)[-1].replace("/", "-")
             headers["Idempotency-Key"] = f"agentkit-{evento_id}-{ruta}"
 
+        cuerpo = {
+            "accountId": account_id,
+            "message": texto,
+            "attachmentUrl": url,
+            "attachmentType": "image",
+        }
+        if contexto.get("plataforma") == "tiktok":
+            # TikTok: un mensaje es texto O una imagen (JPG/PNG de hasta 3 MB), nunca los dos:
+            # mandar los dos da 400 PLATFORM_LIMITATION. La imagen va sola.
+            cuerpo.pop("message")
         try:
             async with httpx.AsyncClient(timeout=30.0) as cliente:
                 r = await cliente.post(
                     f"{self.base_url}/inbox/conversations/{conversation_id}/messages",
-                    json={
-                        "accountId": account_id,
-                        "message": texto,
-                        "attachmentUrl": url,
-                        "attachmentType": "image",
-                    },
+                    json=cuerpo,
                     headers=headers,
                 )
         except httpx.HTTPError as e:

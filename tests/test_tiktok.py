@@ -104,3 +104,38 @@ def test_id_largo_de_tiktok_cabe_en_la_base():
     assert k == clave_tiktok(largo)  # estable: la misma persona, la misma conversacion
     assert clave_tiktok("6b0cf4407baf404f3c98f005") == "tt:6b0cf4407baf404f3c98f005"
     assert clave_tiktok("") == "tt:"
+
+
+def test_foto_en_tiktok_va_sola_sin_texto(monkeypatch):
+    """TikTok: texto o imagen, nunca los dos (400 PLATFORM_LIMITATION)."""
+    import httpx
+
+    enviados = []
+
+    class Cliente:
+        def __init__(self, *a, **k): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+        async def post(self, url, json=None, headers=None):
+            enviados.append(json)
+            return httpx.Response(200, json={"ok": True})
+
+    monkeypatch.setattr(httpx, "AsyncClient", Cliente)
+    monkeypatch.setenv("ZERNIO_API_KEY", "sk_x")
+    prov = ProveedorZernio()
+    ctx = {"conversation_id": "c1", "account_id": "a1", "plataforma": "tiktok", "evento_id": "e1"}
+    assert asyncio.run(prov.enviar_imagen("tt:1", "https://x/fotos/a/01.jpg", "Jessie $840", ctx))
+    assert "message" not in enviados[-1] and enviados[-1]["attachmentType"] == "image"
+
+    # en otros canales la foto sigue llevando su pie de foto
+    ctx["plataforma"] = "instagram"
+    assert asyncio.run(prov.enviar_imagen("ig:1", "https://x/fotos/a/01.jpg", "Jessie $840", ctx))
+    assert enviados[-1]["message"] == "Jessie $840"
+
+
+def test_ninguna_foto_pasa_de_3_mb():
+    import pathlib
+
+    grandes = [p for p in pathlib.Path("static/fotos").rglob("*") if p.suffix.lower() in (".jpg", ".jpeg", ".png")
+               and p.stat().st_size > 3 * 1024 * 1024]
+    assert not grandes, f"TikTok rechaza imagenes de mas de 3 MB: {grandes[:3]}"
