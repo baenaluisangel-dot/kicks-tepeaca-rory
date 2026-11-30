@@ -704,6 +704,29 @@ def _es_campana_puebla(msg: MensajeEntrante) -> bool:
     return "puebla" in pistas or "paquetes de toy story" in pistas
 
 
+async def audio_bienvenida_tiktok(prov, telefono: str, contexto: dict) -> str:
+    """
+    Primer contacto por TikTok: intenta mandar la nota de voz de bienvenida del dueno.
+    Zernio documenta TikTok como "solo texto o una imagen", asi que primero se prueba como audio
+    nativo y, si TikTok lo rechaza, cae a un enlace (mp3, que abre en cualquier telefono).
+    Retorna "nativo", "enlace" o "" (no se pudo / apagado con TIKTOK_AUDIO=0). El resultado queda en
+    el log para saber que camino funciona de verdad.
+    """
+    if (os.getenv("TIKTOK_AUDIO") or "1").strip().lower() in ("0", "false", "no", "off"):
+        return ""
+    url_ogg = url_audio(ARCHIVO_AUDIO_BIENVENIDA)
+    if not url_ogg:
+        return ""
+    if await prov.enviar_audio(telefono, url_ogg, contexto):
+        logger.info("TikTok: la nota de voz se mando como audio NATIVO")
+        return "nativo"
+    url_mp3 = url_audio(ARCHIVO_AUDIO_BIENVENIDA.rsplit(".", 1)[0] + ".mp3")
+    if url_mp3 and await prov.enviar_mensaje(telefono, f"Te dejo un audio rápido 👇 {url_mp3}", contexto):
+        logger.info("TikTok: el audio nativo fue rechazado; se mando como ENLACE mp3")
+        return "enlace"
+    return ""
+
+
 async def procesar_mensaje(msg: MensajeEntrante):
     """
     Genera la respuesta y la manda de vuelta. Corre fuera del ciclo del webhook.
@@ -871,6 +894,10 @@ async def procesar_mensaje(msg: MensajeEntrante):
                         "\n\n[Nota interna: el sistema ya le envió el catálogo Toy Story en este "
                         "turno; no uses enviar_catalogo.]"
                     )
+
+            if es_tiktok and not historial:
+                if await audio_bienvenida_tiktok(proveedor, msg.telefono, msg.contexto):
+                    fotos_mandadas.append("la nota de voz de bienvenida")
 
             async def avisar_equipo(motivo: str, tipo: str = "otro") -> str:
                 """La usa Claude. Dudas y cosas fuera de catalogo solo se anotan; pedidos, quejas y
