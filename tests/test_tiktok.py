@@ -82,6 +82,7 @@ def test_prompt_de_tiktok_cambia_con_ruta_en_vivo(monkeypatch):
     from agent import brain
 
     monkeypatch.delenv("TIKTOK_RUTA_VIVO", raising=False)
+    monkeypatch.setenv("CITAS_DIAS", "")
     normal = brain.bloque_tiktok()
     assert "ENTREGANDO EN PUEBLA" not in normal and "hoy no estamos en ruta" in normal
 

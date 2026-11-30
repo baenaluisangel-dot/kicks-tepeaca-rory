@@ -174,11 +174,19 @@ def disponible(producto_id: str) -> int:
 # Piezas que Rory NO promueve aunque quede alguna en la tienda (decision del dueno,
 # 29 nov): se dicen "agotadas, llega reabasto la proxima semana". Sacarlas de aqui
 # cuando vuelvan a estar en firme.
-NO_PROMOVER = {"toy-story-duo-woody-y-buzz", "toy-story-tiro-al-blanco-peluche"}
+# Ya hay restock (29 nov, compra de 12 tiros al blanco, 6 carros RC y 6 dúos Woody y Buzz): vacio.
+NO_PROMOVER: set[str] = set()
+
+
+def stock_completo() -> bool:
+    """El dueno pidio dar TODO como disponible (va a CDMX a reabastecer). STOCK_COMPLETO=0 lo apaga."""
+    return (os.getenv("STOCK_COMPLETO") or "1").strip().lower() in ("1", "true", "si", "sí", "on")
 
 
 def estado_stock(producto_id: str) -> str:
     """agotado | ultimas | ok"""
+    if stock_completo():
+        return "ok"
     if producto_id in NO_PROMOVER:
         return "agotado"
     n = disponible(producto_id)
