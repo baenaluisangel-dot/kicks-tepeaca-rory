@@ -725,7 +725,7 @@ async def procesar_mensaje(msg: MensajeEntrante):
             # El canal decide la campana: WhatsApp = Puebla (paquetes, pago contra entrega);
             # Instagram y Facebook = Tepeaca (juguetes, apartado).
             plataforma = msg.contexto.get("plataforma", "whatsapp")
-            # TikTok es la misma venta de Toy Story en Puebla, pero solo con texto.
+            # TikTok es la misma venta de Toy Story en Puebla: texto, fotos sueltas y videos como enlace.
             es_tiktok = plataforma == "tiktok"
             modo = "puebla" if plataforma in ("whatsapp", "tiktok") else "tepeaca"
             es_puebla = modo == "puebla"
@@ -743,7 +743,8 @@ async def procesar_mensaje(msg: MensajeEntrante):
                     return "ERROR: ese producto no tiene fotos. Ofrece que el equipo se las manda."
                 if not todas:
                     rutas = rutas[:1]
-                rutas = rutas[: MAX_FOTOS_POR_RESPUESTA - contador["fotos"]]
+                tope_fotos = 3 if es_tiktok else MAX_FOTOS_POR_RESPUESTA  # TikTok: 10 mensajes por 48 h
+                rutas = rutas[: tope_fotos - contador["fotos"]]
                 if not rutas:
                     return "ERROR: ya se mandaron suficientes fotos en este mensaje. No mandes mas."
 
@@ -793,13 +794,17 @@ async def procesar_mensaje(msg: MensajeEntrante):
                 info = VIDEOS_TOY_STORY.get(video)
                 if not info:
                     return f"ERROR: no hay video '{video}'. Avisa al equipo con avisar_equipo (duda_producto)."
-                if contador_videos["n"] >= 3:
+                if contador_videos["n"] >= (2 if es_tiktok else 3):
                     return "ERROR: ya se mandaron 3 videos en este mensaje. No mandes mas."
                 url = url_video(info[0])
                 if not url:
                     return "ERROR: no hay URL publica configurada para los videos."
-                ok = await proveedor.enviar_video(msg.telefono, url, "", msg.contexto)
-                if not ok:  # ultimo recurso: como archivo
+                if es_tiktok:
+                    # TikTok no acepta video en los DMs (solo texto o una imagen): va como enlace.
+                    ok = await proveedor.enviar_mensaje(msg.telefono, f"Mira cómo se ve 👇 {url}", msg.contexto)
+                else:
+                    ok = await proveedor.enviar_video(msg.telefono, url, "", msg.contexto)
+                if not ok and not es_tiktok:  # ultimo recurso: como archivo
                     ok = await proveedor.enviar_documento(msg.telefono, url, info[0], "", msg.contexto)
                 if ok:
                     contador_videos["n"] += 1
@@ -1001,7 +1006,7 @@ async def procesar_mensaje(msg: MensajeEntrante):
             respuesta, es_respuesta_real = await generar_respuesta(
                 texto_para_ia,
                 historial,
-                None if es_tiktok else enviar_foto,
+                enviar_foto,
                 None if es_tiktok else enviar_catalogo,
                 plataforma,
                 modo,
@@ -1010,7 +1015,7 @@ async def procesar_mensaje(msg: MensajeEntrante):
                 None,
                 agendar_entrega if es_puebla and not es_tiktok else None,
                 (await listar_ejemplos(modo, 15))[::-1],
-                enviar_video if es_puebla and not es_tiktok else None,
+                enviar_video if es_puebla else None,
                 lista_zonas_tool if es_puebla and not es_tiktok else None,
                 lista_dias_tool if es_puebla and not es_tiktok else None,
                 lista_rutas_tool if es_puebla and not es_tiktok else None,
