@@ -4,7 +4,12 @@ import asyncio
 from agent import comentarios
 
 
-def test_prompt_chico_con_precios_y_agotados():
+def test_prompt_chico_con_precios_y_agotados(monkeypatch):
+    monkeypatch.setenv("STOCK_COMPLETO", "0")
+    from agent import catalogo
+    sin_promover = {"toy-story-tiro-al-blanco-peluche"}
+    monkeypatch.setattr(catalogo, "NO_PROMOVER", sin_promover)
+    monkeypatch.setattr(comentarios, "NO_PROMOVER", sin_promover)
     t = comentarios.prompt_comentarios()
     assert len(t) < 3000  # el prompt completo de Rory pasa de 35,000 caracteres
     assert "Jessie" in t and "$840" in t
