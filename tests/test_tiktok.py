@@ -205,3 +205,14 @@ def test_clave_idempotencia_cambia_con_el_texto(monkeypatch):
     asyncio.run(correr())
     assert claves[0] == claves[1]
     assert claves[0] != claves[2]
+
+
+def test_prompt_tiktok_zonas_de_entrega(monkeypatch):
+    """Al preguntar por zonas: cualquier parte de Puebla, sin lista de puntos fijos."""
+    from agent import brain
+
+    monkeypatch.setenv("CITAS_DIAS", "2026-12-01")
+    texto = brain.bloque_tiktok()
+    assert "cualquier parte de Puebla" in texto
+    assert "NO listes puntos fijos" in texto
+    assert "ver_horarios_ruta" in texto
