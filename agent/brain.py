@@ -385,6 +385,34 @@ def ruta_en_vivo() -> bool:
     return (os.getenv("TIKTOK_RUTA_VIVO") or "").strip().lower() in ("1", "true", "si", "sí", "on")
 
 
+def productos_en_camino() -> list[str]:
+    """Lo que acabamos de publicar y todavia no tiene precios cargados (variable PROXIMOS_PRODUCTOS)."""
+    crudo = (os.getenv("PROXIMOS_PRODUCTOS") or "").strip()
+    return [p.strip() for p in crudo.split(",") if p.strip()]
+
+
+def bloque_proximos() -> str:
+    """
+    Instrucciones para las lineas que acabamos de subir a redes y que aun no estan en el catalogo.
+    Sin esto Rory contestaria que no las manejamos, que es justo lo contrario de lo que queremos.
+    """
+    nombres = productos_en_camino()
+    if not nombres:
+        return ""
+    lista = ", ".join(nombres)
+    return (
+        "\n\n## Lineas que estamos subiendo ahora\n"
+        f"Acabamos de publicar contenido de: {lista}. Todavia NO estan en tu lista de precios, y eso es normal.\n"
+        f"Si el cliente pregunta por alguno de esos ({lista}):\n"
+        "- NO digas que no lo manejamos, que no lo tenemos ni que no aparece en el catalogo.\n"
+        "- NO inventes precios, medidas ni piezas.\n"
+        "- Contesta en una linea esta idea: que si, que estamos subiendo todos los productos y que en un momento "
+        "le mandamos mensaje con los precios.\n"
+        "- Enseguida usa avisar_equipo con tipo 'pedido' y el motivo empezando con 'PRECIOS:' y el nombre de la linea, "
+        "para que el equipo le pase los precios.\n"
+    )
+
+
 def bloque_tiktok() -> str:
     """Reglas del canal TikTok (mensajes directos): texto corto, tono del dueno, cierre por chat."""
     texto = (
@@ -580,6 +608,7 @@ async def generar_respuesta(
             "- No repitas una pregunta que ya hiciste en el historial; si ya saludaste y "
             "preguntaste por modelo o catalogo, avanza con lo que el cliente pide.\n"
         )
+    system_prompt += bloque_proximos()
     if plataforma == "tiktok":
         system_prompt += bloque_tiktok()
     if avisar_equipo:
