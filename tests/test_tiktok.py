@@ -470,3 +470,21 @@ def test_prompt_tiktok_sabe_de_las_lineas_nuevas():
     assert "LINEAS NUEVAS" in t
     assert "Paw Patrol, Monster Jam, Princesas Disney, Baby Alive" in t
     assert 'enviar_catalogo "nuevos"' in t or '\\"nuevos\\"' in t or '"nuevos"' in t
+def test_bloque_proximos_vacio_si_no_hay_lanzamiento(monkeypatch):
+    from agent import brain
+
+    monkeypatch.delenv("PROXIMOS_PRODUCTOS", raising=False)
+    assert brain.bloque_proximos() == ""
+
+
+def test_bloque_proximos_evita_decir_que_no_lo_manejamos(monkeypatch):
+    from agent import brain
+
+    monkeypatch.setenv("PROXIMOS_PRODUCTOS", "Paw Patrol (Patrulla Canina), Bluey")
+    assert brain.productos_en_camino() == ["Paw Patrol (Patrulla Canina)", "Bluey"]
+    t = brain.bloque_proximos()
+    assert "Paw Patrol" in t and "Bluey" in t
+    assert "NO digas que no lo manejamos" in t
+    assert "NO inventes precios" in t
+    assert "en un momento le mandamos mensaje con los precios" in t
+    assert "avisar_equipo" in t
