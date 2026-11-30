@@ -1255,5 +1255,194 @@
     "stock": 3,
     "costo": 140,
     "comprometido": 0
+  },
+  {
+    "id": "paw-patrol-skye-helicoptero",
+    "nombre": "Paw Patrol Skye Helicóptero (Search & Rescue)",
+    "precio": 470,
+    "categoria": "Paw Patrol",
+    "fotos": [
+      "paw-patrol-skye-helicoptero/01.jpg"
+    ]
+  },
+  {
+    "id": "paw-patrol-zuma-hovercraft",
+    "nombre": "Paw Patrol Zuma Hovercraft (Search & Rescue)",
+    "precio": 470,
+    "categoria": "Paw Patrol",
+    "fotos": [
+      "paw-patrol-zuma-hovercraft/01.jpg"
+    ]
+  },
+  {
+    "id": "paw-patrol-rocky-reciclaje",
+    "nombre": "Paw Patrol Rocky Reciclaje (Search & Rescue)",
+    "precio": 470,
+    "categoria": "Paw Patrol",
+    "fotos": [
+      "paw-patrol-rocky-reciclaje/01.jpg"
+    ]
+  },
+  {
+    "id": "paw-patrol-rubble-bulldozer",
+    "nombre": "Paw Patrol Rubble Bulldozer Sustentable",
+    "precio": 290,
+    "categoria": "Paw Patrol",
+    "fotos": [
+      "paw-patrol-rubble-bulldozer/01.jpg"
+    ]
+  },
+  {
+    "id": "paw-patrol-chase-rc",
+    "nombre": "Paw Patrol Chase Vehículo RC (radio control)",
+    "precio": 370,
+    "categoria": "Paw Patrol",
+    "fotos": [
+      "paw-patrol-chase-rc/01.jpg"
+    ]
+  },
+  {
+    "id": "paw-patrol-mini-tower-playset",
+    "nombre": "Paw Patrol Deluxe Mini Tower Playset (con 3 vehículos)",
+    "precio": 480,
+    "categoria": "Paw Patrol",
+    "fotos": [
+      "paw-patrol-mini-tower-playset/01.jpg"
+    ]
+  },
+  {
+    "id": "paw-patrol-carrera-torre-rescate",
+    "nombre": "Paw Patrol Carrera y Torre de Rescate (playset con pista)",
+    "precio": 560,
+    "categoria": "Paw Patrol",
+    "fotos": [
+      "paw-patrol-carrera-torre-rescate/01.jpg"
+    ]
+  },
+  {
+    "id": "monster-jam-grave-digger-rc",
+    "nombre": "Monster Jam Grave Digger RC (radio control)",
+    "precio": 950,
+    "categoria": "Monster Jam",
+    "fotos": [
+      "monster-jam-grave-digger-rc/01.jpg"
+    ]
+  },
+  {
+    "id": "monster-jam-rev-up-raceway",
+    "nombre": "Monster Jam Rev Up Raceway (pista + autos)",
+    "precio": 650,
+    "categoria": "Monster Jam",
+    "fotos": [
+      "monster-jam-rev-up-raceway/01.jpg"
+    ]
+  },
+  {
+    "id": "monster-jam-mini-jams-derribo",
+    "nombre": "Monster Jam Mini Jams Derribo (set de juego)",
+    "precio": 650,
+    "categoria": "Monster Jam",
+    "fotos": [
+      "monster-jam-mini-jams-derribo/01.jpg"
+    ]
+  },
+  {
+    "id": "monster-jam-acrobacias-megalodon",
+    "nombre": "Monster Jam Megalodon Acrobacias (stunt playset)",
+    "precio": 190,
+    "categoria": "Monster Jam",
+    "fotos": [
+      "monster-jam-acrobacias-megalodon/01.jpg"
+    ]
+  },
+  {
+    "id": "monster-jam-acrobacias-grave-digger",
+    "nombre": "Monster Jam Grave Digger Acrobacias (stunt playset)",
+    "precio": 190,
+    "categoria": "Monster Jam",
+    "fotos": [
+      "monster-jam-acrobacias-grave-digger/01.jpg"
+    ]
+  },
+  {
+    "id": "monster-jam-thunderroarus-lanzador",
+    "nombre": "Monster Jam Thunderroarus Lanzador (playset)",
+    "precio": 190,
+    "categoria": "Monster Jam",
+    "fotos": [
+      "monster-jam-thunderroarus-lanzador/01.jpg"
+    ]
+  },
+  {
+    "id": "monster-jam-mini-megalodon",
+    "nombre": "Monster Jam Mini Megalodon (llantas que brillan)",
+    "precio": 170,
+    "categoria": "Monster Jam",
+    "fotos": [
+      "monster-jam-mini-megalodon/01.jpg"
+    ]
+  },
+  {
+    "id": "monster-jam-mini-grave-digger",
+    "nombre": "Monster Jam Mini Grave Digger (llantas que brillan)",
+    "precio": 170,
+    "categoria": "Monster Jam",
+    "fotos": [
+      "monster-jam-mini-grave-digger/01.jpg"
+    ]
+  },
+  {
+    "id": "monster-jam-set-mini-trucks",
+    "nombre": "Monster Jam Set de mini trucks (escala 1:87)",
+    "precio": 170,
+    "categoria": "Monster Jam",
+    "fotos": [
+      "monster-jam-set-mini-trucks/01.jpg"
+    ]
+  },
+  {
+    "id": "princesas-disney-bella",
+    "nombre": "Princesa Disney Bella",
+    "precio": 590,
+    "categoria": "Princesas Disney",
+    "fotos": [
+      "princesas-disney-bella/01.jpg"
+    ]
+  },
+  {
+    "id": "princesas-disney-cenicienta",
+    "nombre": "Princesa Disney Cenicienta",
+    "precio": 590,
+    "categoria": "Princesas Disney",
+    "fotos": [
+      "princesas-disney-cenicienta/01.jpg"
+    ]
+  },
+  {
+    "id": "princesas-disney-rapunzel",
+    "nombre": "Princesa Disney Rapunzel",
+    "precio": 590,
+    "categoria": "Princesas Disney",
+    "fotos": [
+      "princesas-disney-rapunzel/01.jpg"
+    ]
+  },
+  {
+    "id": "princesas-disney-ariel",
+    "nombre": "Princesa Disney Ariel",
+    "precio": 590,
+    "categoria": "Princesas Disney",
+    "fotos": [
+      "princesas-disney-ariel/01.jpg"
+    ]
+  },
+  {
+    "id": "baby-alive-baby-grows-up",
+    "nombre": "Baby Alive Baby Grows Up (crece de verdad)",
+    "precio": 1350,
+    "categoria": "Baby Alive",
+    "fotos": [
+      "baby-alive-baby-grows-up/01.jpg"
+    ]
   }
 ]

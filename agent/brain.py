@@ -93,11 +93,12 @@ HERRAMIENTA_CATALOGO = {
         "properties": {
             "tipo": {
                 "type": "string",
-                "enum": ["paquetes", "juguetes"],
+                "enum": ["paquetes", "juguetes", "nuevos"],
                 "description": (
                     "Solo campana de Puebla: 'paquetes' = catalogo de paquetes Toy Story; 'juguetes' = "
-                    "catalogo general de juguetes de Kicks (cuando pidan otros juguetes). En Instagram y "
-                    "Facebook se manda siempre el de juguetes."
+                    "catalogo general de juguetes de Kicks (cuando pidan otros juguetes); 'nuevos' = "
+                    "catalogo de las lineas nuevas (Paw Patrol, Monster Jam, Princesas Disney y Baby Alive). "
+                    "En Instagram y Facebook se manda siempre el de juguetes."
                 ),
             }
         },
@@ -437,6 +438,9 @@ def bloque_tiktok() -> str:
         "le llega como enlace. Puedes ofrecer fotos UNA vez al final de tu respuesta, nunca en lugar del precio. "
         "OJO: TikTok solo deja 10 mensajes por conversacion en 48 horas despues del ultimo mensaje del cliente, y cada foto cuenta: "
         "se breve y no mandes fotos de mas.\n"
+        "- LINEAS NUEVAS (Paw Patrol, Monster Jam, Princesas Disney, Baby Alive): ya tienes sus precios en el catalogo de arriba, "
+        "asi que CONTESTA el precio directo y manda la foto con enviar_foto. Si quieren ver toda la linea, usa enviar_catalogo "
+        "con tipo \"nuevos\" (es otro catalogo, aparte del de Toy Story).\n"
         "- CATALOGO: el primer mensaje de cada cliente ya incluye el link del catalogo (lo manda el sistema). Si el cliente lo pide de nuevo "
         "o dice que no le llego, usa enviar_catalogo. Nunca escribas links tu ni des telefonos ni cuentas. "
         "Solo si pregunta por precios EN GENERAL, sin nombrar ninguna pieza, da los precios mas pedidos en una linea "
