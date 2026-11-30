@@ -76,3 +76,19 @@ def test_no_contesta_respuestas_propias_ni_vacios():
     assert run(msg(es_propio=True)) is False
     assert run(msg(ctx={"es_respuesta": True})) is False
     assert run(msg(texto="   ")) is False
+
+
+def test_prompt_de_tiktok_cambia_con_ruta_en_vivo(monkeypatch):
+    from agent import brain
+
+    monkeypatch.delenv("TIKTOK_RUTA_VIVO", raising=False)
+    normal = brain.bloque_tiktok()
+    assert "ENTREGANDO EN PUEBLA" not in normal and "hoy no estamos en ruta" in normal
+
+    monkeypatch.setenv("TIKTOK_RUTA_VIVO", "1")
+    vivo = brain.bloque_tiktok()
+    assert "ENTREGANDO EN PUEBLA" in vivo and "URGENTE:" in vivo
+    # nunca debe prometer hora ni inventar urgencia
+    assert "NO prometas una hora" in vivo and "No inventes urgencia" in vivo
+    # el tono siempre es el del equipo, corto y sin presentarse como asistente
+    assert "plural" in vivo and "no te presentes como asistente virtual" in vivo

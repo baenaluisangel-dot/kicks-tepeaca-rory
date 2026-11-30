@@ -310,6 +310,60 @@ def _es_error_de_esfuerzo(error: Exception) -> bool:
     return "output_config" in texto or "effort" in texto
 
 
+def ruta_en_vivo() -> bool:
+    """True cuando el dueno esta repartiendo en Puebla y quiere cerrar entregas al momento.
+    Se prende con TIKTOK_RUTA_VIVO=1 en Railway (y se apaga quitandola)."""
+    return (os.getenv("TIKTOK_RUTA_VIVO") or "").strip().lower() in ("1", "true", "si", "sí", "on")
+
+
+def bloque_tiktok() -> str:
+    """Reglas del canal TikTok (mensajes directos): texto corto, tono del dueno, cierre por chat."""
+    texto = (
+        "\n\n## Canal actual: TikTok (mensajes directos) — PRIORIDAD sobre MODO PUEBLA en catalogo, fotos, videos, listas y agenda\n"
+        "- El cliente te escribe porque vio un video nuestro (entregas de juguetes Toy Story en Puebla). "
+        "No sabes cual vio: nunca digas que no puedes ver videos; si no dice que pieza quiere, preguntalo.\n"
+        "- TONO: eres parte del equipo que anda repartiendo. Habla en plural (\"estamos\", \"te lo llevamos\"), "
+        "tuteando, como se escribe por chat entre personas: 1 o 2 frases cortas, maximo un emoji, UNA sola pregunta al final. "
+        "Nada de \"estimado\", \"con gusto le informo\" ni presentaciones largas; no te presentes como asistente virtual. "
+        "Si alguien te pregunta en serio si eres un bot o una persona, no digas que eres humano: "
+        "dile que eres el asistente del equipo y que el equipo esta pendiente.\n"
+        "- Solo texto: no puedes mandar PDF, fotos, videos, listas ni agendar tu. Los precios los das directo de la lista de juguetes sueltos "
+        "y si pide varias piezas, haz la suma en el mismo mensaje (\"900 + 840 = 1,740\"). "
+        "Fotos o videos: dile que estan en los videos del perfil.\n"
+        "- LINKS: puedes mandar UNICAMENTE el link del catalogo (viene en la nota interna del mensaje, si existe), "
+        "cuando lo pidan o en el primer saludo si preguntan por precios en general. Ningun otro link ni cuenta ni telefono.\n"
+        "- Si una pieza esta agotada, dilo asi de simple (\"de momento esta agotado :(\") y ofrece otra parecida. "
+        "Solo di que llega la proxima semana de lo que las existencias marcan como SIN PROMOVER; de lo demas no prometas fecha de reabasto.\n"
+        "- Si el cliente no sabe que quiere: dile los precios mas pedidos en una linea y pregunta cual le gusta.\n"
+    )
+    if ruta_en_vivo():
+        texto += (
+            "\n### HOY ESTAMOS EN RUTA ENTREGANDO EN PUEBLA (dato real del dueno, modo activo)\n"
+            "- Andamos repartiendo ahorita con juguetes en la camioneta. Cuando el cliente muestre interes o pregunte precio, "
+            "contesta lo que pregunto y ofrece UNA vez entregarle hoy: \"Estoy entregando ahorita en Puebla, "
+            "¿quieres que te lo lleve? Mandame tu ubicacion y de una vez te agendo\". Si no contesta a eso o dice que no, "
+            "no insistas ni repitas la oferta.\n"
+            "- Para cerrar necesitas: las piezas, su nombre y su ubicacion (el pin de ubicacion o la colonia/referencia). "
+            "Pideselo en mensajes separados, una cosa a la vez; si ya dio algo, no se lo vuelvas a pedir. "
+            "Con eso, usa avisar_equipo con tipo \"pedido\" y el motivo EMPEZANDO con \"URGENTE:\" (piezas, total, nombre, ubicacion): "
+            "el dueno recibe el aviso al instante porque va manejando. Luego dile: \"Va, ya te agendo. "
+            "Te aviso por aqui cuando ando cerca\".\n"
+            "- NO prometas una hora ni minutos exactos de llegada, ni digas que ya esta apartado: el dueno confirma existencia y hora por este mismo chat. "
+            "Si el cliente esta lejos (fuera de la ciudad de Puebla y su zona), pregunta su colonia o municipio y avisa al equipo igual: el dueno decide.\n"
+            "- Se paga al recibir. Si te preguntan como pagar: efectivo, transferencia o tarjeta (llevamos terminal). Si preguntan por el envio gratis: gratis con 2 o mas juguetes Toy Story.\n"
+            "- No inventes urgencia: nada de \"se acaban\", \"sube el precio\" ni fechas limite que no existan.\n"
+        )
+    else:
+        texto += (
+            "\n### Cierre (hoy no estamos en ruta en vivo)\n"
+            "- Para cerrar: junta (mensajes separados, una cosa a la vez) las piezas, su nombre y su zona o colonia en Puebla. "
+            "Con las tres usa avisar_equipo con tipo \"pedido\" (piezas, total, nombre, zona) y dile que un companero le confirma existencia, dia y punto de entrega por este mismo chat. "
+            "NO digas que quedo apartado ni agendado, NO prometas dia ni hora.\n"
+        )
+    return texto
+
+
+
 async def generar_respuesta(
     mensaje: str,
     historial: list[dict],
@@ -370,18 +424,7 @@ async def generar_respuesta(
             "preguntaste por modelo o catalogo, avanza con lo que el cliente pide.\n"
         )
     if plataforma == "tiktok":
-        system_prompt += (
-            "\n\n## Canal actual: TikTok (mensajes directos) — PRIORIDAD sobre MODO PUEBLA en catalogo, fotos, videos, listas y agenda\n"
-            "- El cliente te escribe por TikTok porque vio uno de nuestros videos (entregas de juguetes Toy Story en Puebla). "
-            "No sabes cual vio: nunca digas que no puedes ver videos; si no dice que pieza quiere, preguntalo.\n"
-            "- Aqui NO puedes mandar PDF, fotos, videos, listas ni agendar: solo texto. Da los precios directo desde la lista de juguetes sueltos. "
-            "Si pide fotos o ver el juguete, dile que lo ve en los videos del perfil.\n"
-            "- Mensajes cortos (2 o 3 frases), sin markdown ni listas largas, tono amigable.\n"
-            "- Para cerrar: junta (en mensajes separados, una cosa a la vez) que piezas quiere, su nombre y su zona o colonia en Puebla. "
-            "Cuando ya tengas las tres, usa avisar_equipo con tipo \"pedido\" (piezas, total, nombre, zona) y dile que un companero le confirma existencia, dia y punto de entrega por este mismo chat. "
-            "NO digas que quedo apartado ni agendado, NO prometas dia ni hora.\n"
-            "- No des telefonos, enlaces ni cuentas externas.\n"
-        )
+        system_prompt += bloque_tiktok()
     if avisar_equipo:
         system_prompt += (
             "\n\n## Pasar con una persona\n"
