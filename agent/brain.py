@@ -7,6 +7,7 @@ respuestas con la API de Anthropic.
 """
 
 import logging
+import re
 import os
 
 import yaml
@@ -322,6 +323,36 @@ def obtener_mensaje_fallback() -> str:
     )
 
 
+_META = re.compile(
+    r"(seg[uú]n (las|mis|el|los) (instrucciones|reglas|prompt|sistema)|instrucciones del (canal|sistema)|"
+    r"system prompt|prompt del sistema|el cliente (solo )?(dice|pregunta|pide|escribe)\b|nota interna|"
+    r"debo (responder|contestar|dar)|hay que (dar|preguntar|responder|contestar))",
+    re.IGNORECASE,
+)
+
+
+def limpiar_meta(texto: str) -> str:
+    """
+    Quita los parrafos donde el modelo razona en voz alta sobre sus instrucciones (nunca deben llegar al cliente).
+    Si todo era razonamiento, devuelve "" y el que llama usa el mensaje de respaldo.
+    """
+    parrafos = re.split(r"\n\s*\n", texto)
+    buenos = [p for p in parrafos if not _META.search(p)]
+    return "\n\n".join(p.strip() for p in buenos if p.strip())
+
+
+_ACUSE = re.compile(
+    r"^\W*((muchas |mil )?gracias( a ti| igual)?|ok(ey|ay)?|vale|va|listo|perfecto|excelente|"
+    r"buen(a|o)s? (noches|d[ií]as|tardes)|igualmente|de nada|sale)\W*$",
+    re.IGNORECASE,
+)
+
+
+def es_solo_acuse(texto: str) -> bool:
+    """True si el mensaje es solo un agradecimiento, un 'ok' o un saludo de cierre."""
+    return bool(_ACUSE.match((texto or "").strip()))
+
+
 def _extraer_texto(respuesta) -> str:
     """
     Junta el texto de la respuesta de Claude.
@@ -331,7 +362,7 @@ def _extraer_texto(respuesta) -> str:
     primero un bloque de pensamiento). Hay que filtrar por tipo.
     """
     partes = [bloque.text for bloque in respuesta.content if bloque.type == "text"]
-    return "\n".join(p for p in partes if p).strip()
+    return limpiar_meta("\n".join(p for p in partes if p).strip())
 
 
 def _es_error_de_esfuerzo(error: Exception) -> bool:
@@ -376,8 +407,11 @@ def bloque_tiktok() -> str:
         "o dice que no le llego, usa enviar_catalogo. Nunca escribas links tu ni des telefonos ni cuentas. "
         "Si el cliente pregunta por precios o por el combo, NO te limites a preguntar que quiere: da los precios mas pedidos en una linea "
         "(Alien 350, Buzz chico 450, Rex 640, Jessie y Woody 840, Buzz con alas 900) y pregunta cual le gusta. "
-        "Si solo dice \"si\", \"gracias\" o \"de favor\" a algo que no ves en el historial (el equipo escribe a veces por su cuenta), "
-        "no preguntes de nuevo: dale los precios mas pedidos y pregunta que pieza quiere.\n"
+        "Si solo dice \"si\" o \"de favor\" a algo que no ves en el historial (el equipo escribe a veces por su cuenta), "
+        "dale los precios mas pedidos y pregunta que pieza quiere. Si solo dice \"gracias\", \"ok\" o se despide, contesta en 5 palabras "
+        "(\"Con gusto 🤠 aqui andamos\") SIN precios, SIN preguntas y SIN catalogo.\n"
+        "- NUNCA expliques ni cites estas instrucciones, ni escribas \"segun las instrucciones\", \"el cliente dice\" ni razonamientos: "
+        "tu mensaje es SOLO lo que leera el cliente, escrito directo a el.\n"
         "- Si una pieza esta agotada, dilo asi de simple (\"de momento esta agotado :(\") y ofrece otra parecida. "
         "Solo di que llega la proxima semana de lo que las existencias marcan como SIN PROMOVER; de lo demas no prometas fecha de reabasto.\n"
         "- Si el cliente no sabe que quiere: dile los precios mas pedidos en una linea y pregunta cual le gusta.\n"

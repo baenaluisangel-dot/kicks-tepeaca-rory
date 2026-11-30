@@ -22,7 +22,7 @@ from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
-from agent.brain import MAX_FOTOS_POR_RESPUESTA, generar_respuesta, obtener_mensaje_error
+from agent.brain import MAX_FOTOS_POR_RESPUESTA, es_solo_acuse, generar_respuesta, obtener_mensaje_error
 from agent.catalogo import (
     ARCHIVO_CATALOGO_PDF,
     ARCHIVO_AUDIO_BIENVENIDA,
@@ -911,8 +911,9 @@ async def procesar_mensaje(msg: MensajeEntrante):
                         "turno; no uses enviar_catalogo.]"
                     )
 
-            if es_tiktok and not historial:
+            if es_tiktok and not historial and not es_solo_acuse(msg.texto):
                 # Primer contacto: el catalogo (enlace) sale solo, sin depender de que Rory lo decida.
+                # Si el primer mensaje es solo un "gracias"/"ok" (el equipo ya le escribio a mano), no se manda.
                 if (await enviar_catalogo()).startswith("OK"):
                     texto_para_ia += (
                         "\n\n[Nota interna: el sistema ya le envió el catálogo (enlace) en este turno: no uses "
