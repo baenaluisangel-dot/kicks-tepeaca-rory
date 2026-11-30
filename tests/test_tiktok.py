@@ -286,3 +286,40 @@ def test_mensaje_del_equipo_viejo_no_pausa(monkeypatch):
     prov = zernio.ProveedorZernio()
     ctx = {"conversation_id": "c3", "plataforma": "tiktok"}
     assert asyncio.run(prov.hubo_respuesta_humana(ctx, ahora - timedelta(minutes=5))) is False
+
+
+def test_nota_de_voz_del_equipo_pausa_a_rory(monkeypatch):
+    """Una nota de voz del equipo no trae texto, pero igual es una persona escribiendo."""
+    import asyncio
+    from datetime import datetime, timedelta, timezone
+
+    ahora = datetime.now(timezone.utc)
+    zernio = _lista_zernio(monkeypatch, [{
+        "direction": "outgoing", "platform": "tiktok", "sentVia": "inbox",
+        "id": "msg-nota-voz", "text": "", "sentAt": ahora.isoformat(),
+    }])
+    prov = zernio.ProveedorZernio()
+    ctx = {"conversation_id": "c4", "plataforma": "tiktok"}
+    assert asyncio.run(prov.hubo_respuesta_humana(ctx, ahora - timedelta(minutes=5))) is True
+
+
+def test_foto_que_mando_rory_no_pausa(monkeypatch):
+    """Las fotos de Rory tampoco traen texto: se reconocen por el id que devolvio Zernio."""
+    import asyncio
+    from datetime import datetime, timedelta, timezone
+
+    ahora = datetime.now(timezone.utc)
+    zernio = _lista_zernio(monkeypatch, [{
+        "direction": "outgoing", "platform": "tiktok", "sentVia": "inbox",
+        "id": "msg-foto-rory", "text": "", "sentAt": ahora.isoformat(),
+    }])
+    prov = zernio.ProveedorZernio()
+    ctx = {"conversation_id": "c5", "plataforma": "tiktok"}
+
+    class RespuestaFalsa:
+        @staticmethod
+        def json():
+            return {"message": {"id": "msg-foto-rory"}}
+
+    prov._recordar_envio("c5", "", RespuestaFalsa)
+    assert asyncio.run(prov.hubo_respuesta_humana(ctx, ahora - timedelta(minutes=5))) is False
