@@ -704,6 +704,19 @@ def _es_campana_puebla(msg: MensajeEntrante) -> bool:
     return "puebla" in pistas or "paquetes de toy story" in pistas
 
 
+def contexto_con_clave(contexto: dict, sufijo: str) -> dict:
+    """
+    Copia del contexto con otra clave anti-duplicados (Idempotency-Key) para un mensaje EXTRA del mismo
+    evento. Zernio rechaza con 422 reusar la clave del evento en una peticion distinta, y eso dejaba sin
+    respuesta al cliente cuando antes se habia mandado un enlace (audio o video) en el mismo turno.
+    """
+    nuevo = dict(contexto or {})
+    base = nuevo.get("evento_id")
+    if base:
+        nuevo["evento_id"] = f"{base}-{sufijo}"
+    return nuevo
+
+
 async def audio_bienvenida_tiktok(prov, telefono: str, contexto: dict) -> str:
     """
     Primer contacto por TikTok: intenta mandar la nota de voz de bienvenida del dueno.
@@ -721,7 +734,9 @@ async def audio_bienvenida_tiktok(prov, telefono: str, contexto: dict) -> str:
         logger.info("TikTok: la nota de voz se mando como audio NATIVO")
         return "nativo"
     url_mp3 = url_audio(ARCHIVO_AUDIO_BIENVENIDA.rsplit(".", 1)[0] + ".mp3")
-    if url_mp3 and await prov.enviar_mensaje(telefono, f"Te dejo un audio rápido 👇 {url_mp3}", contexto):
+    if url_mp3 and await prov.enviar_mensaje(
+        telefono, f"Te dejo un audio rápido 👇 {url_mp3}", contexto_con_clave(contexto, "audio")
+    ):
         logger.info("TikTok: el audio nativo fue rechazado; se mando como ENLACE mp3")
         return "enlace"
     return ""
@@ -824,7 +839,10 @@ async def procesar_mensaje(msg: MensajeEntrante):
                     return "ERROR: no hay URL publica configurada para los videos."
                 if es_tiktok:
                     # TikTok no acepta video en los DMs (solo texto o una imagen): va como enlace.
-                    ok = await proveedor.enviar_mensaje(msg.telefono, f"Mira cómo se ve 👇 {url}", msg.contexto)
+                    ok = await proveedor.enviar_mensaje(
+                        msg.telefono, f"Mira cómo se ve 👇 {url}",
+                        contexto_con_clave(msg.contexto, f"video-{info[0]}"),
+                    )
                 else:
                     ok = await proveedor.enviar_video(msg.telefono, url, "", msg.contexto)
                 if not ok and not es_tiktok:  # ultimo recurso: como archivo
