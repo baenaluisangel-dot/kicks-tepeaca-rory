@@ -383,6 +383,13 @@ def bloque_tiktok() -> str:
         "- Si el cliente no sabe que quiere: dile los precios mas pedidos en una linea y pregunta cual le gusta.\n"
     )
     citas_abiertas = citas.citas_activas()
+    texto += (
+        "- ZONAS DE ENTREGA: si preguntan en donde entregas, que puntos o que zonas, NO listes puntos fijos. Di que estamos entregando "
+        "practicamente en cualquier parte de Puebla, mientras este dentro de la zona de la ciudad. Pidele que te diga cual es el juguete "
+        "que quiere para confirmar disponibilidad"
+        + (" y entregarselo el dia que tengamos ruta abierta, y que elija un horario (los horarios los das con ver_horarios_ruta, "
+           "para que nunca se empalmen).\n" if citas_abiertas else " y que nos mande su ubicacion.\n")
+    )
     if citas_abiertas:
         from datetime import date
         from agent.calendario import nombre_dia
