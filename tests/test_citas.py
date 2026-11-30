@@ -98,3 +98,41 @@ def test_agendar_en_paralelo_solo_deja_pasar_uno():
         ])
         assert sum(1 for ok, _, _ in r if ok) == 1
     asyncio.run(flujo())
+
+
+def test_ubicacion_desconocida_no_traba_la_venta(monkeypatch):
+    """Una direccion rara de Puebla se agenda igual, con punto aproximado."""
+    import asyncio
+
+    from agent import citas
+
+    async def sin_internet(_texto):  # el geocodificador no contesta
+        return None
+
+    monkeypatch.setattr(citas, "geocodificar", sin_internet)
+    punto = asyncio.run(citas.resolver_ubicacion("por la cerrada de los pinos, atras del oxxo"))
+    assert punto is not None
+    assert punto[2] == citas.ETIQUETA_APROX
+
+
+def test_colonia_conocida_resuelve_sin_internet():
+    from agent import citas
+
+    z = citas.zona_conocida("C. Miguel López Pérez S/N, INFONAVIT Manuel Rivera Anaya, 72309 Puebla")
+    assert z and z[0] == "manuel rivera anaya"
+
+
+def test_otro_municipio_no_se_agenda():
+    import asyncio
+
+    from agent import citas
+
+    assert asyncio.run(citas.resolver_ubicacion("vivo en San Martín Texmelucan")) is None
+
+
+def test_prompt_prohibe_pedir_la_ubicacion_dos_veces(monkeypatch):
+    from agent import brain
+
+    monkeypatch.setenv("CITAS_DIAS", "2026-12-01")
+    t = brain.bloque_tiktok()
+    assert "PROHIBIDO pedir la ubicacion dos veces" in t

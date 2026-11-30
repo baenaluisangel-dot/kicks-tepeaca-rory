@@ -56,7 +56,43 @@ ZONAS = {
     "cholula": (19.0540, -98.2960),
     "san andres cholula": (19.0540, -98.2960),
     "san pedro cholula": (19.0494, -98.3035),
+    "manuel rivera anaya": (19.0330, -98.1480),
+    "la margarita": (19.0380, -98.1420),
+    "bosques de san sebastian": (19.0700, -98.1520),
+    "la paz": (19.0510, -98.2280),
+    "huexotitla": (19.0330, -98.2070),
+    "san manuel": (19.0010, -98.1960),
+    "san baltazar campeche": (19.0230, -98.2010),
+    "zavaleta": (19.0470, -98.2520),
+    "los fuertes": (19.0600, -98.1790),
+    "la libertad": (19.0660, -98.2050),
+    "san jeronimo caleras": (19.1000, -98.2100),
+    "villa frontera": (19.0820, -98.1900),
+    "san ramon": (19.0750, -98.2230),
+    "agua santa": (19.0080, -98.2290),
+    "lomas de angelopolis": (18.9800, -98.2700),
+    "atlixcayotl": (19.0100, -98.2500),
+    "san francisco totimehuacan": (18.9600, -98.1790),
+    "momoxpan": (19.0650, -98.2700),
+    "plaza dorada": (19.0330, -98.2120),
+    "parque puebla": (19.0250, -98.2420),
+    "las animas": (19.0280, -98.2250),
+    "xonaca": (19.0500, -98.1790),
+    "analco": (19.0420, -98.1900),
+    "el carmen": (19.0390, -98.1960),
 }
+
+# Municipios y ciudades que NO son la ciudad de Puebla: si el cliente nombra uno, no se agenda a ciegas.
+FUERA = (
+    "texmelucan", "tlaxcala", "atlixco", "tehuacan", "huejotzingo", "tepeaca", "acatzingo",
+    "huauchinango", "teziutlan", "izucar", "zacatlan", "libres", "oriental", "chignahuapan",
+    "apizaco", "cuautlancingo", "huejotzingo", "san salvador el seco", "ciudad serdan",
+)
+
+# Punto de respaldo cuando no se pudo ubicar nada: el centro, para no trabar la venta.
+ETIQUETA_APROX = "ubicación aproximada (el equipo confirma)"
+
+_cache_geo: dict[str, tuple[float, float] | None] = {}
 
 _candado = asyncio.Lock()
 
@@ -173,7 +209,55 @@ async def resolver_ubicacion(texto: str) -> tuple[float, float, str] | None:
     z = zona_conocida(texto)
     if z:
         return z[1][0], z[1][1], z[0]
-    return None
+
+    g = await geocodificar(texto)
+    if g:
+        return g[0], g[1], "dirección del cliente"
+
+    # Ultimo recurso: NO se traba la venta pidiendo la ubicacion otra vez. Se agenda con un punto
+    # aproximado (el centro) y el equipo ve la direccion tal cual la escribio el cliente en el aviso.
+    if menciona_fuera(texto):
+        return None
+    logger.info(f"Ubicación no resuelta, se agenda como aproximada: {texto[:120]}")
+    return CENTRO[0], CENTRO[1], ETIQUETA_APROX
+
+
+def menciona_fuera(texto: str) -> bool:
+    """True si el cliente nombro un municipio que no es la ciudad de Puebla."""
+    t = _sin_acentos(texto).lower()
+    return any(re.search(rf"\b{re.escape(n)}\b", t) for n in FUERA)
+
+
+async def geocodificar(texto: str) -> tuple[float, float] | None:
+    """
+    Busca la direccion en OpenStreetMap (Nominatim). Es lo que resuelve las colonias que no estan
+    en la tabla de arriba. Si no contesta o no encuentra nada, devuelve None y se usa el respaldo.
+    """
+    consulta = " ".join(texto.split())[:200]
+    if not consulta:
+        return None
+    if consulta in _cache_geo:
+        return _cache_geo[consulta]
+
+    resultado = None
+    try:
+        async with httpx.AsyncClient(timeout=8.0) as cliente:
+            r = await cliente.get(
+                "https://nominatim.openstreetmap.org/search",
+                params={"q": f"{consulta}, Puebla, México", "format": "json", "limit": 1,
+                        "countrycodes": "mx"},
+                headers={"User-Agent": "kicks-rory/1.0 (agente de entregas)"},
+            )
+        if r.status_code == 200:
+            datos = r.json()
+            if datos:
+                resultado = (float(datos[0]["lat"]), float(datos[0]["lon"]))
+    except (httpx.HTTPError, ValueError, KeyError, IndexError) as e:
+        logger.warning(f"No se pudo geocodificar la dirección: {e}")
+        return None  # fallo temporal: no se cachea
+
+    _cache_geo[consulta] = resultado
+    return resultado
 
 
 # ── Ruta ──────────────────────────────────────────────────────────────────
@@ -268,8 +352,8 @@ async def horarios(fecha: str, ubicacion: str, hoy_iso: str, ahora_min: int) -> 
 
     punto = await resolver_ubicacion(ubicacion)
     if not punto:
-        return False, ("No pude ubicar eso en el mapa. Pídele al cliente que te mande su ubicación (el pin de "
-                       "ubicación de TikTok o Google Maps) o el nombre de su colonia y zona de Puebla.")
+        return False, ("Esa dirección no es de la ciudad de Puebla. No agendes tú: usa avisar_equipo con tipo "
+                       "'pedido' (motivo empezando con URGENTE:) y dile que el equipo le confirma si llegamos.")
     lat, lon, etiqueta = punto
     if fuera_de_rango((lat, lon), cfg["radio_km"]):
         return False, ("Esa ubicación queda fuera del círculo cercano a la ciudad de Puebla. No agendes tú: usa "
@@ -302,7 +386,7 @@ async def agendar(fecha: str, hora: str, ubicacion: str, nombre: str, canal: str
 
     punto = await resolver_ubicacion(ubicacion)
     if not punto:
-        return False, "No pude ubicar la dirección. Pídele el pin de ubicación o su colonia.", None
+        return False, "Esa dirección no es de la ciudad de Puebla: usa avisar_equipo en vez de agendar.", None
     lat, lon, etiqueta = punto
     if fuera_de_rango((lat, lon), cfg["radio_km"]):
         return False, "Queda fuera del círculo cercano a Puebla: usa avisar_equipo en vez de agendar.", None
