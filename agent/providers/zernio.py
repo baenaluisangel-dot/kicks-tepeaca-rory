@@ -101,6 +101,8 @@ class ProveedorZernio(ProveedorWhatsApp):
         payload = await request.json()
 
         evento = payload.get("event")
+        if evento == "comment.received":
+            return self._parsear_comentario(payload, request)
         if evento == "message.sent":
             return self._parsear_enviado(payload, request)
         if evento != "message.received":
@@ -112,7 +114,7 @@ class ProveedorZernio(ProveedorWhatsApp):
         plataforma = mensaje.get("platform")
         if plataforma == "messenger":
             plataforma = "facebook"
-        if plataforma not in ("whatsapp", "instagram", "facebook"):
+        if plataforma not in ("whatsapp", "instagram", "facebook", "tiktok"):
             return []
 
         # Si otra app controla la conversacion (standby), no contestamos.
@@ -151,6 +153,14 @@ class ProveedorZernio(ProveedorWhatsApp):
             telefono = "fb:" + (remitente.get("id") or "")
             if not texto.strip() and not anuncio:
                 logger.info("Mensaje de Facebook sin texto (adjunto): se ignora")
+                return []
+        elif plataforma == "tiktok":
+            # TikTok tampoco da telefono. Solo se contesta texto: una imagen o un video
+            # compartido llega sin texto y se ignora.
+            telefono = "tt:" + (remitente.get("id") or "")
+            logger.info(f"DM de TikTok: campos sender {sorted(remitente.keys())}")
+            if not texto.strip():
+                logger.info("Mensaje de TikTok sin texto (imagen, video o similar): se ignora")
                 return []
         else:
             # phoneNumber viene en E.164 con "+". Desde abril de 2026 puede faltar
@@ -204,6 +214,83 @@ class ProveedorZernio(ProveedorWhatsApp):
             )
         ]
 
+    def _parsear_comentario(self, payload: dict, request: Request) -> list[MensajeEntrante]:
+        """
+        comment.received: alguien comento un video. Solo TikTok (los comentarios de Instagram
+        y Facebook no los atiende Rory). Se marca con tipo="comentario" para que main.py los
+        mande por el camino de los comentarios publicos y no por el de los mensajes directos.
+        """
+        comentario = payload.get("comment") or {}
+        cuenta = payload.get("account") or {}
+        plataforma = comentario.get("platform") or cuenta.get("platform")
+        if plataforma != "tiktok":
+            logger.info(f"Comentario de {plataforma} ignorado: solo se atiende TikTok")
+            return []
+        autor = comentario.get("author") or {}
+        post = payload.get("post") or {}
+        logger.info(
+            f"Comentario de TikTok: campos comment {sorted(comentario.keys())} | "
+            f"author {sorted(autor.keys())} | post {sorted(post.keys())}"
+        )
+        return [
+            MensajeEntrante(
+                telefono="tt:" + (autor.get("id") or ""),
+                texto=comentario.get("text") or "",
+                mensaje_id=comentario.get("id") or "",
+                # isOwnAccount=True: lo escribio la cuenta del negocio (una respuesta de Rory)
+                es_propio=autor.get("isOwnAccount") is True,
+                contexto={
+                    "evento_id": payload.get("id", ""),
+                    "plataforma": "tiktok",
+                    "tipo": "comentario",
+                    "comment_id": comentario.get("id") or "",
+                    # En TikTok el postId de la API es el id del video en la plataforma
+                    "post_id": comentario.get("platformPostId") or post.get("platformPostId") or "",
+                    "es_respuesta": bool(comentario.get("isReply")),
+                    "autor_usuario": autor.get("username") or "",
+                    "post_texto": (post.get("content") or "")[:300],
+                    "es_anuncio": bool(comentario.get("ad")),
+                    "account_id": cuenta.get("accountId") or cuenta.get("id", ""),
+                    "cuenta_zernio": getattr(request.state, "zernio_cuenta", 1),
+                },
+            )
+        ]
+
+    async def responder_comentario(
+        self, post_id: str, comment_id: str, mensaje: str, contexto: dict | None = None
+    ) -> bool:
+        """Contesta en publico un comentario de un video (POST /inbox/comments/{postId})."""
+        contexto = contexto or {}
+        account_id = contexto.get("account_id") or self.account_id
+        api_key = self._api_key(contexto)
+        if not api_key or not post_id or not account_id:
+            logger.error("No se puede responder el comentario: faltan API key, post_id o account_id")
+            return False
+        headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
+        evento_id = contexto.get("evento_id")
+        if evento_id:
+            headers["Idempotency-Key"] = f"agentkit-c-{evento_id}"
+        try:
+            async with httpx.AsyncClient(timeout=30.0) as cliente:
+                r = await cliente.post(
+                    f"{self.base_url}/inbox/comments/{post_id}",
+                    json={"accountId": account_id, "message": mensaje, "commentId": comment_id},
+                    headers=headers,
+                )
+        except httpx.HTTPError as e:
+            logger.error(f"Error de red respondiendo un comentario: {e}")
+            return False
+        if r.status_code in (200, 201):
+            return True
+        detalle = r.text[:300]
+        try:
+            cuerpo = r.json()
+            detalle = f"{cuerpo.get('error')} (type={cuerpo.get('type')}, code={cuerpo.get('code')})"
+        except ValueError:
+            pass
+        logger.error(f"Zernio rechazo la respuesta al comentario [{r.status_code}]: {detalle}")
+        return False
+
     def _parsear_enviado(self, payload: dict, request: Request) -> list[MensajeEntrante]:
         """
         message.sent: un mensaje que sale de la cuenta del negocio. Sirve para que el
@@ -213,7 +300,7 @@ class ProveedorZernio(ProveedorWhatsApp):
         plataforma = mensaje.get("platform")
         if plataforma == "messenger":
             plataforma = "facebook"
-        if plataforma not in ("whatsapp", "instagram", "facebook"):
+        if plataforma not in ("whatsapp", "instagram", "facebook", "tiktok"):
             return []
         # Lo que manda Rory por la API no cuenta como intervencion humana
         if mensaje.get("sentVia") == "api" or mensaje.get("source") == "cloud_api":
@@ -234,6 +321,8 @@ class ProveedorZernio(ProveedorWhatsApp):
             telefono = "ig:" + contacto
         elif plataforma == "facebook":
             telefono = "fb:" + contacto
+        elif plataforma == "tiktok":
+            telefono = "tt:" + contacto
         else:
             telefono = str(telefono_wa).lstrip("+") or contacto
         logger.info(
@@ -241,9 +330,12 @@ class ProveedorZernio(ProveedorWhatsApp):
             f"sentVia={mensaje.get('sentVia')} source={mensaje.get('source')} "
             f"destino_resuelto={'si' if telefono.strip(':') and telefono not in ('ig:', 'fb:') else 'no'}"
         )
-        if telefono in ("", "ig:", "fb:"):
+        if telefono in ("", "ig:", "fb:", "tt:"):
             return []
         humano = mensaje.get("sentVia") == "human" or mensaje.get("source") == "whatsapp_business_app"
+        # En TikTok no se sabe como marca Zernio lo que escribe una persona: todo lo que no sea
+        # de la API (ya filtrado arriba) se toma como intervencion humana y pausa a Rory.
+        humano = humano or plataforma == "tiktok"
         return [
             MensajeEntrante(
                 telefono=telefono,
