@@ -93,11 +93,12 @@ HERRAMIENTA_CATALOGO = {
         "properties": {
             "tipo": {
                 "type": "string",
-                "enum": ["paquetes", "juguetes"],
+                "enum": ["paquetes", "juguetes", "nuevos"],
                 "description": (
                     "Solo campana de Puebla: 'paquetes' = catalogo de paquetes Toy Story; 'juguetes' = "
-                    "catalogo general de juguetes de Kicks (cuando pidan otros juguetes). En Instagram y "
-                    "Facebook se manda siempre el de juguetes."
+                    "catalogo general de juguetes de Kicks (cuando pidan otros juguetes); 'nuevos' = "
+                    "catalogo de las lineas nuevas (Paw Patrol, Monster Jam, Princesas Disney y Baby Alive). "
+                    "En Instagram y Facebook se manda siempre el de juguetes."
                 ),
             }
         },
@@ -385,6 +386,34 @@ def ruta_en_vivo() -> bool:
     return (os.getenv("TIKTOK_RUTA_VIVO") or "").strip().lower() in ("1", "true", "si", "sí", "on")
 
 
+def productos_en_camino() -> list[str]:
+    """Lo que acabamos de publicar y todavia no tiene precios cargados (variable PROXIMOS_PRODUCTOS)."""
+    crudo = (os.getenv("PROXIMOS_PRODUCTOS") or "").strip()
+    return [p.strip() for p in crudo.split(",") if p.strip()]
+
+
+def bloque_proximos() -> str:
+    """
+    Instrucciones para las lineas que acabamos de subir a redes y que aun no estan en el catalogo.
+    Sin esto Rory contestaria que no las manejamos, que es justo lo contrario de lo que queremos.
+    """
+    nombres = productos_en_camino()
+    if not nombres:
+        return ""
+    lista = ", ".join(nombres)
+    return (
+        "\n\n## Lineas que estamos subiendo ahora\n"
+        f"Acabamos de publicar contenido de: {lista}. Todavia NO estan en tu lista de precios, y eso es normal.\n"
+        f"Si el cliente pregunta por alguno de esos ({lista}):\n"
+        "- NO digas que no lo manejamos, que no lo tenemos ni que no aparece en el catalogo.\n"
+        "- NO inventes precios, medidas ni piezas.\n"
+        "- Contesta en una linea esta idea: que si, que estamos subiendo todos los productos y que en un momento "
+        "le mandamos mensaje con los precios.\n"
+        "- Enseguida usa avisar_equipo con tipo 'pedido' y el motivo empezando con 'PRECIOS:' y el nombre de la linea, "
+        "para que el equipo le pase los precios.\n"
+    )
+
+
 def bloque_tiktok() -> str:
     """Reglas del canal TikTok (mensajes directos): texto corto, tono del dueno, cierre por chat."""
     texto = (
@@ -437,6 +466,9 @@ def bloque_tiktok() -> str:
         "le llega como enlace. Puedes ofrecer fotos UNA vez al final de tu respuesta, nunca en lugar del precio. "
         "OJO: TikTok solo deja 10 mensajes por conversacion en 48 horas despues del ultimo mensaje del cliente, y cada foto cuenta: "
         "se breve y no mandes fotos de mas.\n"
+        "- LINEAS NUEVAS (Paw Patrol, Monster Jam, Princesas Disney, Baby Alive): ya tienes sus precios en el catalogo de arriba, "
+        "asi que CONTESTA el precio directo y manda la foto con enviar_foto. Si quieren ver toda la linea, usa enviar_catalogo "
+        "con tipo \"nuevos\" (es otro catalogo, aparte del de Toy Story).\n"
         "- CATALOGO: el primer mensaje de cada cliente ya incluye el link del catalogo (lo manda el sistema). Si el cliente lo pide de nuevo "
         "o dice que no le llego, usa enviar_catalogo. Nunca escribas links tu ni des telefonos ni cuentas. "
         "Solo si pregunta por precios EN GENERAL, sin nombrar ninguna pieza, da los precios mas pedidos en una linea "
@@ -580,6 +612,7 @@ async def generar_respuesta(
             "- No repitas una pregunta que ya hiciste en el historial; si ya saludaste y "
             "preguntaste por modelo o catalogo, avanza con lo que el cliente pide.\n"
         )
+    system_prompt += bloque_proximos()
     if plataforma == "tiktok":
         system_prompt += bloque_tiktok()
     if avisar_equipo:

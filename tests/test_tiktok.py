@@ -432,3 +432,59 @@ def test_prompt_exige_una_sola_pregunta_y_cortar_ahi():
     assert "UNA sola pregunta por mensaje" in t
     assert "Deja que el cliente conteste" in t
     assert "sobra todo lo que va despues de \"¿Te agendo?\"" in t
+
+
+def test_lineas_nuevas_en_el_catalogo_y_con_foto():
+    """Los 21 productos nuevos deben tener precio, foto en disco y aparecer en la lista del prompt."""
+    import json
+    import pathlib
+
+    import yaml
+
+    cat = {p["id"]: p for p in json.load(open("config/catalogo.json", encoding="utf-8"))}
+    general = yaml.safe_load(open("config/prompts.yaml", encoding="utf-8"))["system_prompt"]
+
+    esperados = {
+        "paw-patrol-skye-helicoptero": 470,
+        "paw-patrol-rubble-bulldozer": 290,
+        "paw-patrol-carrera-torre-rescate": 560,
+        "monster-jam-grave-digger-rc": 950,
+        "monster-jam-mini-megalodon": 170,
+        "monster-jam-mini-grave-digger": 170,
+        "princesas-disney-ariel": 590,
+        "baby-alive-baby-grows-up": 1350,
+    }
+    for pid, precio in esperados.items():
+        p = cat[pid]
+        assert p["precio"] == precio, pid
+        assert p["fotos"], pid
+        assert pathlib.Path("static/fotos") / p["fotos"][0], pid
+        assert pathlib.Path("static/fotos", p["fotos"][0]).is_file(), f"falta la foto de {pid}"
+        assert f"[{pid}]" in general, f"{pid} no está en la lista de precios del prompt"
+
+
+def test_prompt_tiktok_sabe_de_las_lineas_nuevas():
+    from agent import brain
+
+    t = brain.bloque_tiktok()
+    assert "LINEAS NUEVAS" in t
+    assert "Paw Patrol, Monster Jam, Princesas Disney, Baby Alive" in t
+    assert 'enviar_catalogo "nuevos"' in t or '\\"nuevos\\"' in t or '"nuevos"' in t
+def test_bloque_proximos_vacio_si_no_hay_lanzamiento(monkeypatch):
+    from agent import brain
+
+    monkeypatch.delenv("PROXIMOS_PRODUCTOS", raising=False)
+    assert brain.bloque_proximos() == ""
+
+
+def test_bloque_proximos_evita_decir_que_no_lo_manejamos(monkeypatch):
+    from agent import brain
+
+    monkeypatch.setenv("PROXIMOS_PRODUCTOS", "Paw Patrol (Patrulla Canina), Bluey")
+    assert brain.productos_en_camino() == ["Paw Patrol (Patrulla Canina)", "Bluey"]
+    t = brain.bloque_proximos()
+    assert "Paw Patrol" in t and "Bluey" in t
+    assert "NO digas que no lo manejamos" in t
+    assert "NO inventes precios" in t
+    assert "en un momento le mandamos mensaje con los precios" in t
+    assert "avisar_equipo" in t

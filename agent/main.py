@@ -850,7 +850,10 @@ async def procesar_mensaje(msg: MensajeEntrante):
                 """La usa Claude (herramienta enviar_catalogo) para mandar el PDF del catalogo."""
                 if es_tiktok:
                     # TikTok no recibe PDF (solo texto o una imagen): el catalogo va como enlace.
-                    enlace = (os.getenv("TIKTOK_CATALOGO_URL") or "").strip() or url_paquetes_pdf()
+                    if tipo == "nuevos":
+                        enlace = (os.getenv("CATALOGO_NUEVOS_URL") or "").strip()
+                    else:
+                        enlace = (os.getenv("TIKTOK_CATALOGO_URL") or "").strip() or url_paquetes_pdf()
                     if not enlace:
                         return "ERROR: no hay URL publica configurada para el catalogo."
                     if await proveedor.enviar_mensaje(
@@ -860,6 +863,18 @@ async def procesar_mensaje(msg: MensajeEntrante):
                         fotos_mandadas.append("el catálogo de piezas en enlace")
                         return "OK: catalogo enviado como enlace."
                     return "ERROR: no se pudo enviar el catalogo. Ofrece que el equipo se lo manda."
+                if tipo == "nuevos":
+                    # Las lineas nuevas viven en un PDF aparte, publicado como enlace.
+                    enlace = (os.getenv("CATALOGO_NUEVOS_URL") or "").strip()
+                    if not enlace:
+                        return "ERROR: no hay URL configurada para el catalogo de lineas nuevas."
+                    if await proveedor.enviar_mensaje(
+                        msg.telefono, f"Te comparto el catálogo de las líneas nuevas 👇 {enlace}",
+                        contexto_con_clave(msg.contexto, "catalogo-nuevos"),
+                    ):
+                        fotos_mandadas.append("el catálogo de líneas nuevas en enlace")
+                        return "OK: catalogo de lineas nuevas enviado como enlace."
+                    return "ERROR: no se pudo enviar el catalogo."
                 paquetes = es_puebla and tipo != "juguetes"
                 url = url_paquetes_pdf() if paquetes else url_catalogo_pdf()
                 archivo = ARCHIVO_PAQUETES_PDF if paquetes else ARCHIVO_CATALOGO_PDF
