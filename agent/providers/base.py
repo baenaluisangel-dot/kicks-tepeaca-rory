@@ -74,6 +74,12 @@ class ProveedorWhatsApp(ABC):
         """Envia una nota de voz (OGG/Opus). Por defecto no esta soportado."""
         return False
 
+    async def responder_comentario(
+        self, post_id: str, comment_id: str, mensaje: str, contexto: dict | None = None
+    ) -> bool:
+        """Responde en publico a un comentario. Solo lo implementan los proveedores que pueden."""
+        return False
+
     async def verificar_firma(self, request: Request) -> bool:
         """
         Confirma que el webhook viene de verdad del proveedor.

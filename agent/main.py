@@ -264,6 +264,11 @@ async def webhook_handler(request: Request, tareas: BackgroundTasks):
 
     encolados = 0
     for msg in mensajes:
+        if msg.contexto.get("tipo") == "comentario":
+            # Un comentario publico no es un chat: ni pausa a Rory ni usa el flujo de mensajes.
+            if await _aceptar_comentario(msg):
+                encolados += 1
+            continue
         if msg.es_propio:
             await _atender_mensaje_del_equipo(msg)
             continue
@@ -520,6 +525,77 @@ _primer_pendiente: dict[str, "datetime"] = {}
 _espera_recuperado: dict[str, tuple[float, float]] = {}
 
 
+# ── Comentarios de TikTok ───────────────────────────────────────────────────
+# Un video viral deja cientos de comentarios en horas. Se contestan de a pocos a la
+# vez para no saturar ni a Claude ni a TikTok.
+_sem_comentarios = asyncio.Semaphore(2)
+TOPE_COMENTARIO = 150  # TikTok corta los comentarios en 150 caracteres
+
+
+def _recortar_comentario(texto: str) -> str:
+    """Una sola linea y de maximo 150 caracteres, cortando en una palabra completa."""
+    texto = " ".join(texto.split())
+    if len(texto) <= TOPE_COMENTARIO:
+        return texto
+    corte = texto[:TOPE_COMENTARIO]
+    if " " in corte:
+        corte = corte[: corte.rfind(" ")]
+    return corte.rstrip(" ,;:")
+
+
+async def _aceptar_comentario(msg: MensajeEntrante) -> bool:
+    """Filtra el comentario y, si toca contestarlo, lo manda a segundo plano."""
+    if (os.getenv("TIKTOK_COMENTARIOS") or "on").strip().lower() in ("off", "0", "no"):
+        return False
+    ctx = msg.contexto
+    # Las respuestas dentro de un hilo (incluidas las nuestras) no se contestan: asi Rory
+    # nunca se queda contestandose solo.
+    if msg.es_propio or ctx.get("es_respuesta") or not msg.texto.strip():
+        return False
+    evento_id = ctx.get("evento_id") or msg.mensaje_id
+    if evento_id and not await marcar_evento_procesado(evento_id):
+        logger.info(f"Comentario repetido, se ignora: {evento_id}")
+        return False
+    if not ctx.get("post_id") or not ctx.get("comment_id"):
+        logger.warning("Comentario de TikTok sin post_id o comment_id: no se puede contestar")
+        return False
+    asyncio.create_task(_responder_comentario(msg))
+    return True
+
+
+async def _responder_comentario(msg: MensajeEntrante):
+    ctx = msg.contexto
+    evento_id = ctx.get("evento_id") or msg.mensaje_id
+    async with _sem_comentarios:
+        try:
+            usuario = f"@{ctx['autor_usuario']}" if ctx.get("autor_usuario") else "un usuario"
+            video = f"[Video: {ctx['post_texto']}]\n" if ctx.get("post_texto") else ""
+            respuesta, es_real = await generar_respuesta(
+                f"{video}Comentario de {usuario}: {msg.texto}",
+                [],
+                plataforma="tiktok_comentario",
+                modo="puebla",
+            )
+            respuesta = (respuesta or "").strip()
+            if not es_real or not respuesta or respuesta.upper().startswith("SKIP"):
+                logger.info(f"Comentario de {usuario} sin respuesta ({'SKIP' if es_real else 'fallo'}): {msg.texto[:80]}")
+                return
+            respuesta = _recortar_comentario(respuesta)
+            ok = await proveedor.responder_comentario(
+                ctx["post_id"], ctx["comment_id"], respuesta, ctx
+            )
+            if not ok:
+                await liberar_evento(evento_id)
+                return
+            logger.info(f"Comentario de {usuario}: {msg.texto[:120]} -> {respuesta}")
+            # Si despues escribe por mensaje, Rory sabe que ya le contesto en publico.
+            await guardar_mensaje(msg.telefono, "user", f"[Comentario publico en un video]: {msg.texto}")
+            await guardar_mensaje(msg.telefono, "assistant", respuesta)
+        except Exception as e:  # noqa: BLE001
+            logger.exception(f"Error contestando un comentario de TikTok: {e}")
+            await liberar_evento(evento_id)
+
+
 async def _encolar(msg: MensajeEntrante):
     from datetime import datetime, timezone
     # Se guarda en la base: si el servidor se reinicia (deploy) el mensaje no se pierde.
@@ -652,9 +728,11 @@ async def procesar_mensaje(msg: MensajeEntrante):
             # El canal decide la campana: WhatsApp = Puebla (paquetes, pago contra entrega);
             # Instagram y Facebook = Tepeaca (juguetes, apartado).
             plataforma = msg.contexto.get("plataforma", "whatsapp")
-            modo = "puebla" if plataforma == "whatsapp" else "tepeaca"
+            # TikTok es la misma venta de Toy Story en Puebla, pero solo con texto.
+            es_tiktok = plataforma == "tiktok"
+            modo = "puebla" if plataforma in ("whatsapp", "tiktok") else "tepeaca"
             es_puebla = modo == "puebla"
-            es_instagram = plataforma in ("instagram", "facebook")  # canales sin telefono
+            es_instagram = plataforma in ("instagram", "facebook", "tiktok")  # canales sin telefono
             fotos_mandadas: list[str] = []   # nombres de productos, para la nota del historial
             contador = {"fotos": 0}          # fotos enviadas en esta respuesta
 
@@ -770,13 +848,13 @@ async def procesar_mensaje(msg: MensajeEntrante):
             texto_para_ia = msg.texto
             # Un numero con historial de Tepeaca (apartado, juguetes sueltos) contaminaria las
             # respuestas: en Puebla solo se usa el historial desde que se mando el PDF de paquetes.
-            if es_puebla:
+            if es_puebla and not es_tiktok:
                 inicio = next(
                     (i for i, m in enumerate(historial) if "paquetes en PDF" in m["content"]), None
                 )
                 historial = [] if inicio is None else historial[max(inicio - 1, 0):]
             ya_mando_pdf = any("paquetes en PDF" in m["content"] for m in historial)
-            if es_puebla and not ya_mando_pdf:
+            if es_puebla and not es_tiktok and not ya_mando_pdf:
                 if (await enviar_catalogo()).startswith("OK"):
                     # Nota de voz de bienvenida (grabada por el dueño): da confianza
                     url_nota = url_audio(ARCHIVO_AUDIO_BIENVENIDA)
@@ -894,19 +972,19 @@ async def procesar_mensaje(msg: MensajeEntrante):
             respuesta, es_respuesta_real = await generar_respuesta(
                 texto_para_ia,
                 historial,
-                enviar_foto,
-                enviar_catalogo,
+                None if es_tiktok else enviar_foto,
+                None if es_tiktok else enviar_catalogo,
                 plataforma,
                 modo,
                 avisar_equipo,
-                enviar_fotos_paquete if es_puebla else None,
+                enviar_fotos_paquete if es_puebla and not es_tiktok else None,
                 None,
-                agendar_entrega if es_puebla else None,
+                agendar_entrega if es_puebla and not es_tiktok else None,
                 (await listar_ejemplos(modo, 15))[::-1],
-                enviar_video if es_puebla else None,
-                lista_zonas_tool if es_puebla else None,
-                lista_dias_tool if es_puebla else None,
-                lista_rutas_tool if es_puebla else None,
+                enviar_video if es_puebla and not es_tiktok else None,
+                lista_zonas_tool if es_puebla and not es_tiktok else None,
+                lista_dias_tool if es_puebla and not es_tiktok else None,
+                lista_rutas_tool if es_puebla and not es_tiktok else None,
             )
 
             enviado = await proveedor.enviar_mensaje(msg.telefono, respuesta, msg.contexto) if respuesta else True

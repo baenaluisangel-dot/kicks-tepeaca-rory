@@ -37,6 +37,8 @@ async def avisar_por_telegram(texto: str) -> bool:
 def enlace_cliente(telefono: str, plataforma: str) -> str:
     if plataforma == "whatsapp":
         return f"https://wa.me/{telefono}"
+    if plataforma == "tiktok":
+        return "TikTok (abre el chat en el inbox de Zernio)"
     return f"{plataforma.capitalize()} (abre el chat desde Zernio o Meta Business Suite)"
 
 
