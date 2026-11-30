@@ -488,3 +488,39 @@ def test_bloque_proximos_evita_decir_que_no_lo_manejamos(monkeypatch):
     assert "NO inventes precios" in t
     assert "en un momento le mandamos mensaje con los precios" in t
     assert "avisar_equipo" in t
+
+
+def test_los_tres_catalogos(monkeypatch):
+    """El saludo y 'quiero ver todo' mandan Toy Story, general y Paw Patrol/Monster Jam."""
+    from agent import catalogo
+
+    monkeypatch.setenv("RAILWAY_PUBLIC_DOMAIN", "rory-production.up.railway.app")
+    monkeypatch.setenv("TIKTOK_CATALOGO_URL", "https://drive.google.com/file/d/toystory/view")
+    monkeypatch.setenv("CATALOGO_NUEVOS_URL", "https://drive.google.com/file/d/nuevos/view")
+    monkeypatch.delenv("PUBLIC_BASE_URL", raising=False)
+
+    etiquetas = [e for e, _ in catalogo.enlaces_catalogos()]
+    assert etiquetas == ["Toy Story", "Juguetes en general", "Paw Patrol y Monster Jam"]
+
+    texto = catalogo.texto_catalogos()
+    assert texto.count("\n") == 2  # tres renglones
+    assert "Toy Story: https://drive.google.com/file/d/toystory/view" in texto
+    assert "Paw Patrol y Monster Jam: https://drive.google.com/file/d/nuevos/view" in texto
+
+
+def test_catalogo_sin_url_configurada_se_omite(monkeypatch):
+    from agent import catalogo
+
+    monkeypatch.delenv("RAILWAY_PUBLIC_DOMAIN", raising=False)
+    monkeypatch.delenv("PUBLIC_BASE_URL", raising=False)
+    monkeypatch.delenv("CATALOGO_NUEVOS_URL", raising=False)
+    monkeypatch.setenv("TIKTOK_CATALOGO_URL", "https://drive.google.com/file/d/toystory/view")
+    assert [e for e, _ in catalogo.enlaces_catalogos()] == ["Toy Story"]
+
+
+def test_prompt_explica_los_tres_catalogos():
+    from agent import brain
+
+    t = brain.bloque_tiktok()
+    assert "TRES CATALOGOS" in t
+    assert "enviar_catalogo SIN tipo" in t

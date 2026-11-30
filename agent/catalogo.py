@@ -76,6 +76,29 @@ def url_catalogo_pdf() -> str | None:
 ARCHIVO_PAQUETES_PDF = "Catalogo_ToyStory_Kicks.pdf"
 
 
+def enlaces_catalogos() -> list[tuple[str, str]]:
+    """
+    Los catalogos que se le ofrecen al cliente, con su etiqueta. En TikTok van como enlaces,
+    porque ahi no se pueden mandar PDF. Se omite el que no tenga URL configurada.
+    """
+    import os
+
+    toy = (os.getenv("TIKTOK_CATALOGO_URL") or "").strip() or url_paquetes_pdf()
+    nuevos = (os.getenv("CATALOGO_NUEVOS_URL") or "").strip()
+    general = url_catalogo_pdf()
+    pares = [
+        ("Toy Story", toy),
+        ("Juguetes en general", general),
+        ("Paw Patrol y Monster Jam", nuevos),
+    ]
+    return [(etiqueta, url) for etiqueta, url in pares if url]
+
+
+def texto_catalogos() -> str:
+    """Las lineas de los catalogos, una por renglon, listas para mandar."""
+    return "\n".join(f"{etiqueta}: {url}" for etiqueta, url in enlaces_catalogos())
+
+
 def url_paquetes_pdf() -> str | None:
     """URL publica del PDF de Toy Story de la campana de Puebla."""
     base = url_base()
