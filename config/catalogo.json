@@ -141,7 +141,7 @@
       "toy-story-carro-control-remoto-chico/02.jpg",
       "toy-story-carro-control-remoto-chico/03.jpg"
     ],
-    "stock": 2,
+    "stock": 0,
     "costo": 300,
     "comprometido": 0
   },
@@ -156,7 +156,7 @@
       "toy-story-carro-control-remoto-grande/03.jpg",
       "toy-story-carro-control-remoto-grande/04.jpg"
     ],
-    "stock": 2,
+    "stock": 0,
     "costo": 450,
     "comprometido": 0
   },
@@ -419,7 +419,7 @@
       "stitch-con-rana-figura-de-coleccion/02.jpg",
       "stitch-con-rana-figura-de-coleccion/03.jpg"
     ],
-    "stock": 5,
+    "stock": 0,
     "costo": 75,
     "comprometido": 0
   },
@@ -434,7 +434,7 @@
       "stitch-interactivo/03.jpg",
       "stitch-interactivo/04.jpg"
     ],
-    "stock": 3,
+    "stock": 0,
     "costo": 420,
     "comprometido": 0
   },

@@ -843,6 +843,11 @@ async def procesar_mensaje(msg: MensajeEntrante):
             # En Puebla el PDF de paquetes se manda SIEMPRE en el primer turno, sin depender
             # de que el modelo decida usar la herramienta.
             texto_para_ia = msg.texto
+            if es_tiktok:
+                # En TikTok el catalogo viaja como enlace en el texto (no se puede mandar el PDF).
+                enlace = (os.getenv("TIKTOK_CATALOGO_URL") or "").strip() or url_paquetes_pdf()
+                if enlace:
+                    texto_para_ia += f"\n\n[Nota interna: link del catálogo Toy Story para mandar si lo piden: {enlace}]"
             # Un numero con historial de Tepeaca (apartado, juguetes sueltos) contaminaria las
             # respuestas: en Puebla solo se usa el historial desde que se mando el PDF de paquetes.
             if es_puebla and not es_tiktok:
