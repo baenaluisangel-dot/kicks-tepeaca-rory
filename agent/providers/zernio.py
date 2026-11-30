@@ -37,6 +37,14 @@ def clave_tiktok(identificador: str) -> str:
 
 BASE_URL_POR_DEFECTO = "https://zernio.com/api/v1"
 
+# Lo que Rory ya mando en cada conversacion (huellas de texto), para distinguirlo de lo que
+# escribe una persona del equipo desde la app. Solo en memoria: se pierde al reiniciar.
+_ENVIADOS: dict[str, list[str]] = {}
+
+
+def _huella(texto: str) -> str:
+    return " ".join((texto or "").split()).lower()[:200]
+
 
 class ProveedorZernio(ProveedorWhatsApp):
     """Proveedor de WhatsApp usando Zernio."""
@@ -363,6 +371,16 @@ class ProveedorZernio(ProveedorWhatsApp):
             )
         ]
 
+    def _recordar_envio(self, conversation_id: str, texto: str) -> None:
+        """Guarda lo que Rory acaba de mandar, para no confundirlo con el equipo escribiendo a mano."""
+        if not conversation_id or not texto:
+            return
+        if len(_ENVIADOS) > 500:
+            _ENVIADOS.clear()
+        huellas = _ENVIADOS.setdefault(conversation_id, [])
+        huellas.append(_huella(texto))
+        del huellas[:-40]
+
     async def hubo_respuesta_humana(self, contexto: dict, desde) -> bool:
         """
         True si una persona del equipo escribio en la conversacion despues de `desde`
@@ -394,10 +412,32 @@ class ProveedorZernio(ProveedorWhatsApp):
         if lista and not getattr(self, "_log_campos_lista", False):
             self._log_campos_lista = True
             logger.info(f"Campos de un mensaje de la lista de Zernio: {sorted(lista[0].keys())}")
+        plataforma = (contexto.get("plataforma") or "").lower()
+        enviados = _ENVIADOS.get(conversation_id, [])
         for m in lista:
             if not isinstance(m, dict) or m.get("direction") != "outgoing":
                 continue
-            humano = m.get("sentVia") == "human" or m.get("source") == "whatsapp_business_app"
+            texto_m = (m.get("text") or "").strip()
+            if not texto_m:
+                continue  # fotos y audios sin texto: no se puede saber quien los mando
+            if m.get("sentVia") == "api" or m.get("source") == "cloud_api":
+                continue  # lo mando Rory
+            if _huella(texto_m) in enviados:
+                continue  # tambien lo mando Rory (respaldo por si falta la marca de la API)
+            plat = (m.get("platform") or plataforma or "").lower()
+            if not getattr(self, "_log_salida", False):
+                self._log_salida = True
+                logger.info(
+                    f"Mensaje saliente que NO es de la API ({plat}): "
+                    f"sentVia={m.get('sentVia')} source={m.get('source')}"
+                )
+            # En TikTok, Instagram y Facebook, Zernio no marca "human" lo que el equipo escribe desde
+            # la app. Todo lo saliente que no salio de la API es, por descarte, una persona del equipo.
+            humano = (
+                m.get("sentVia") == "human"
+                or m.get("source") == "whatsapp_business_app"
+                or plat in ("tiktok", "instagram", "facebook", "messenger")
+            )
             if not humano:
                 continue
             marca = m.get("sentAt") or m.get("createdAt") or m.get("timestamp") or ""
@@ -458,6 +498,7 @@ class ProveedorZernio(ProveedorWhatsApp):
             return False
 
         if r.status_code == 200:
+            self._recordar_envio(conversation_id, mensaje)
             return True
 
         # Zernio responde {"error": ..., "type": ..., "code": ...}.

@@ -216,3 +216,73 @@ def test_prompt_tiktok_zonas_de_entrega(monkeypatch):
     assert "cualquier parte de Puebla" in texto
     assert "NO listes puntos fijos" in texto
     assert "ver_horarios_ruta" in texto
+
+
+def _lista_zernio(monkeypatch, mensajes):
+    """Finge la respuesta de Zernio al listar los mensajes de una conversacion."""
+    import httpx
+
+    from agent.providers import zernio
+
+    class Falso:
+        def __init__(self, *a, **k): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+        async def get(self, url, params=None, headers=None):
+            return httpx.Response(200, json=mensajes)
+        async def post(self, url, json=None, headers=None):
+            return httpx.Response(200, json={})
+
+    monkeypatch.setattr(zernio.httpx, "AsyncClient", Falso)
+    monkeypatch.setenv("ZERNIO_API_KEY", "sk_test")
+    return zernio
+
+
+def test_tiktok_mensaje_a_mano_del_equipo_pausa_a_rory(monkeypatch):
+    """Zernio no marca 'human' en TikTok: lo saliente que no es de la API es del equipo."""
+    import asyncio
+    from datetime import datetime, timedelta, timezone
+
+    ahora = datetime.now(timezone.utc)
+    zernio = _lista_zernio(monkeypatch, [{
+        "direction": "outgoing", "platform": "tiktok", "sentVia": "inbox",
+        "text": "Te comparto catalogo https://drive.google.com/file/d/xxx/view",
+        "sentAt": ahora.isoformat(),
+    }])
+    prov = zernio.ProveedorZernio()
+    ctx = {"conversation_id": "c1", "plataforma": "tiktok"}
+    assert asyncio.run(prov.hubo_respuesta_humana(ctx, ahora - timedelta(minutes=5))) is True
+
+
+def test_rory_no_se_pausa_a_si_mismo(monkeypatch):
+    """Lo que manda Rory (por la API o ya registrado) nunca cuenta como una persona."""
+    import asyncio
+    from datetime import datetime, timedelta, timezone
+
+    ahora = datetime.now(timezone.utc)
+    zernio = _lista_zernio(monkeypatch, [
+        {"direction": "outgoing", "platform": "tiktok", "sentVia": "api",
+         "text": "Va, ¿cuál pieza te late?", "sentAt": ahora.isoformat()},
+        {"direction": "outgoing", "platform": "tiktok", "sentVia": "inbox",
+         "text": "Te comparto el catálogo 👇", "sentAt": ahora.isoformat()},
+    ])
+    prov = zernio.ProveedorZernio()
+    ctx = {"conversation_id": "c2", "plataforma": "tiktok"}
+    # El segundo lo mando Rory: queda registrado al enviarlo
+    asyncio.run(prov.enviar_mensaje("t", "Te comparto el catálogo 👇", {**ctx, "account_id": "a1"}))
+    assert asyncio.run(prov.hubo_respuesta_humana(ctx, ahora - timedelta(minutes=5))) is False
+
+
+def test_mensaje_del_equipo_viejo_no_pausa(monkeypatch):
+    """Solo cuenta lo que el equipo escribio despues del mensaje del cliente."""
+    import asyncio
+    from datetime import datetime, timedelta, timezone
+
+    ahora = datetime.now(timezone.utc)
+    zernio = _lista_zernio(monkeypatch, [{
+        "direction": "outgoing", "platform": "tiktok", "sentVia": "inbox",
+        "text": "hola", "sentAt": (ahora - timedelta(hours=3)).isoformat(),
+    }])
+    prov = zernio.ProveedorZernio()
+    ctx = {"conversation_id": "c3", "plataforma": "tiktok"}
+    assert asyncio.run(prov.hubo_respuesta_humana(ctx, ahora - timedelta(minutes=5))) is False
