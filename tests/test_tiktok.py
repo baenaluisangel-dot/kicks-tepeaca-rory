@@ -216,3 +216,11 @@ def test_prompt_tiktok_zonas_de_entrega(monkeypatch):
     assert "cualquier parte de Puebla" in texto
     assert "NO listes puntos fijos" in texto
     assert "ver_horarios_ruta" in texto
+
+
+def test_prompt_tiktok_prohibe_decir_sin_descuento():
+    from agent import brain
+
+    texto = brain.bloque_tiktok()
+    assert "PROHIBIDO decir o insinuar" in texto
+    assert "nunca menciones la palabra descuento" in texto
