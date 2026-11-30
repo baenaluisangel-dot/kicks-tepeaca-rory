@@ -171,7 +171,7 @@ def test_prompt_tiktok_manda_catalogo_y_precios_sin_pedirlo():
 
     t = brain.bloque_tiktok()
     assert "enviar_catalogo" in t and "Nunca escribas links" in t
-    assert "Alien 350" in t and "no preguntes de nuevo" in t
+    assert "Alien 350" in t and "SIN precios" in t and "NUNCA expliques ni cites" in t
 
 
 def test_clave_idempotencia_cambia_con_el_texto(monkeypatch):
@@ -216,3 +216,24 @@ def test_prompt_tiktok_zonas_de_entrega(monkeypatch):
     assert "cualquier parte de Puebla" in texto
     assert "NO listes puntos fijos" in texto
     assert "ver_horarios_ruta" in texto
+
+
+def test_limpiar_meta_quita_el_razonamiento():
+    from agent import brain
+
+    crudo = (
+        'Según las instrucciones del canal TikTok, cuando el cliente solo dice "gracias" a algo que no se ve '
+        "en el historial, no hay que preguntar de nuevo.\n\nCon gusto 🤠 Los más pedidos: Alien 350. ¿Cuál te gusta?"
+    )
+    assert brain.limpiar_meta(crudo) == "Con gusto 🤠 Los más pedidos: Alien 350. ¿Cuál te gusta?"
+    assert brain.limpiar_meta("Según las instrucciones del canal, hay que dar precios.") == ""
+    assert brain.limpiar_meta("Te llevamos el Buzz hoy, ¿me mandas tu ubicación?") != ""
+
+
+def test_es_solo_acuse():
+    from agent import brain
+
+    for t in ("Muchas gracias", "gracias!", "Ok", "buenas noches", "Listo"):
+        assert brain.es_solo_acuse(t), t
+    for t in ("Gracias, cuánto cuesta el Buzz", "hola cuánto cuesta el combo", ""):
+        assert not brain.es_solo_acuse(t), t
