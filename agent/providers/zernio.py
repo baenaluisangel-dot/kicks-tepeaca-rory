@@ -440,7 +440,11 @@ class ProveedorZernio(ProveedorWhatsApp):
         # Si el webhook se reintenta, esta clave evita que Zernio mande la respuesta dos veces
         evento_id = contexto.get("evento_id")
         if evento_id:
-            headers["Idempotency-Key"] = f"agentkit-{evento_id}"
+            # La clave lleva un resumen del texto: si el evento se reprocesa (por ejemplo tras un reinicio
+            # del servidor) y Claude redacta otra respuesta, Zernio la rechazaria con 422 por reusar la clave
+            # en una peticion distinta. Con el mismo texto sigue protegiendo contra duplicados.
+            huella = hashlib.sha1(mensaje.encode("utf-8")).hexdigest()[:10]
+            headers["Idempotency-Key"] = f"agentkit-{evento_id}-{huella}"
 
         try:
             async with httpx.AsyncClient(timeout=30.0) as cliente:

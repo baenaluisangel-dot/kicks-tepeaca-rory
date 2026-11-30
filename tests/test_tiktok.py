@@ -172,3 +172,36 @@ def test_prompt_tiktok_manda_catalogo_y_precios_sin_pedirlo():
     t = brain.bloque_tiktok()
     assert "enviar_catalogo" in t and "Nunca escribas links" in t
     assert "Alien 350" in t and "no preguntes de nuevo" in t
+
+
+def test_clave_idempotencia_cambia_con_el_texto(monkeypatch):
+    """Mismo evento con otro texto no debe reusar la clave (Zernio devolveria 422)."""
+    import asyncio
+
+    import httpx
+
+    from agent.providers import zernio
+
+    claves = []
+
+    class Falso:
+        def __init__(self, *a, **k): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+        async def post(self, url, json=None, headers=None):
+            claves.append(headers.get("Idempotency-Key"))
+            return httpx.Response(200, json={})
+
+    monkeypatch.setattr(zernio.httpx, "AsyncClient", Falso)
+    monkeypatch.setenv("ZERNIO_API_KEY", "sk_test")
+    prov = zernio.ProveedorZernio()
+    ctx = {"evento_id": "e1", "conversation_id": "c1", "account_id": "a1"}
+
+    async def correr():
+        await prov.enviar_mensaje("t", "hola", ctx)
+        await prov.enviar_mensaje("t", "hola", ctx)
+        await prov.enviar_mensaje("t", "hola, aqui el catalogo", ctx)
+
+    asyncio.run(correr())
+    assert claves[0] == claves[1]
+    assert claves[0] != claves[2]
