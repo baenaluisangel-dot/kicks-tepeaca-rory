@@ -392,6 +392,7 @@ async def enviar_al_cliente(telefono: str, texto: str) -> tuple[bool, str]:
     Sirve cuando el equipo no puede entrar a la app (TikTok, Instagram): Rory tiene guardado
     el conversation_id y el account_id que hacen falta para responder.
     """
+    texto = (texto or "").strip()
     if not texto:
         return False, "No escribiste el mensaje"
 
