@@ -37,6 +37,7 @@ from agent.memory import (
     guardar_config_ruta,
     listar_agenda,
     rutas_con_pedido_grande,
+    contexto_de,
     listar_atencion,
     obtener_config_ruta,
     listar_ejemplos,
@@ -197,6 +198,7 @@ details summary{cursor:pointer;color:var(--acc);font-size:13px;margin-top:6px}de
 """
 
 NAV = [("resumen", "Resumen", "/panel"), ("conversaciones", "Conversaciones", "/panel/conversaciones"),
+       ("ruta", "Ruta del día", "/panel/ruta"),
        ("entregas", "Entregas", "/panel/entregas"), ("voz", "Voz del cliente", "/panel/voz"),
        ("mercado", "Mercado", "/panel/mercado"),
        ("practica", "Practicar con Rory", "/panel/practica")]
@@ -368,9 +370,92 @@ async def panel_accion(request: Request):
     elif accion == "atendido":
         await marcar_necesita_persona(tel, False)
         msg = "Marcado como atendido"
+    elif accion == "mensaje":
+        texto = str(form.get("texto", "")).strip()
+        ok_envio, detalle = await enviar_al_cliente(tel, texto)
+        msg = detalle
     else:
         msg = ""
     return _volver(form, "/panel", token, msg)
+
+
+PEDIR_NUMERO = (
+    "¡Hola{coma_nombre}! Antes de tu entrega necesitamos un número de celular o WhatsApp, "
+    "por si hay algún cambio o no te encontramos en el punto. ¿Nos lo pasas porfa? 🤠"
+)
+
+
+async def enviar_al_cliente(telefono: str, texto: str) -> tuple[bool, str]:
+    """
+    Manda un mensaje al cliente desde el panel, por el mismo canal donde escribio.
+
+    Sirve cuando el equipo no puede entrar a la app (TikTok, Instagram): Rory tiene guardado
+    el conversation_id y el account_id que hacen falta para responder.
+    """
+    if not texto:
+        return False, "No escribiste el mensaje"
+
+    contexto = await contexto_de(telefono)
+    if contexto is None:
+        return False, "No tengo esa conversación guardada"
+    if not contexto.get("conversation_id"):
+        return False, "Esa conversación no tiene datos para responder"
+
+    from agent.main import contexto_con_clave, proveedor  # aqui dentro, para no importar en circulo
+
+    if proveedor is None:
+        return False, "El proveedor de mensajeria no esta configurado"
+
+    marca = f"panel-{int(datetime.now(timezone.utc).timestamp())}"
+    enviado = await proveedor.enviar_mensaje(telefono, texto, contexto_con_clave(contexto, marca))
+    if not enviado:
+        return False, "No se pudo enviar (revisa los registros)"
+    await pausar(telefono)  # lo contestaste tu: Rory no se mete encima
+    return True, "Mensaje enviado"
+
+
+@router.get("/panel/ruta", response_class=HTMLResponse)
+async def panel_ruta(token: str = "", fecha: str = "", ok: str = ""):
+    """La ruta de entregas de un dia, con un boton para pedirle el numero a cada cliente."""
+    _exigir(token)
+    from agent import citas
+
+    dias = sorted(citas.config()["dias"])
+    hoy = fecha_hoy_iso()
+    if not fecha:
+        futuros = [d for d in dias if d >= hoy]
+        fecha = futuros[0] if futuros else (dias[-1] if dias else hoy)
+
+    lista = await citas.citas_del_dia(fecha)
+    if not lista:
+        cuerpo = f"<p>No hay entregas agendadas para el {html.escape(fecha_bonita(fecha))}.</p>"
+        return pagina(token, "ruta", "Ruta de entregas", cuerpo, ok)
+
+    filas = []
+    for c in lista:
+        tel = c["canal"]
+        nombre = c["nombre"] or "Sin nombre"
+        texto = PEDIR_NUMERO.format(coma_nombre=f", {c['nombre']}" if c["nombre"] else "")
+        filas.append(
+            '<div class="card" style="margin-bottom:10px">'
+            f'<div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap">'
+            f'<b style="font-size:18px">{html.escape(citas.hora_bonita(c["minuto"]))}</b>'
+            f'<b>{html.escape(nombre)}</b>'
+            f'<span class="muted" style="margin-left:auto">{html.escape(tel)}</span></div>'
+            f'<div style="margin-top:4px">{html.escape(c["pedido"] or "")}</div>'
+            f'<div class="muted" style="margin-top:2px">{html.escape(c["ubicacion"] or "")}</div>'
+            '<form method="post" action="/panel/accion" style="margin-top:8px">'
+            f'<input type="hidden" name="token" value="{html.escape(token)}">'
+            f'<input type="hidden" name="telefono" value="{html.escape(tel)}">'
+            '<input type="hidden" name="accion" value="mensaje">'
+            f'<input type="hidden" name="volver" value="/panel/ruta?fecha={html.escape(fecha)}">'
+            f'<textarea name="texto" rows="2">{html.escape(texto)}</textarea>'
+            '<button class="pri" style="margin-top:6px">Enviar mensaje</button>'
+            "</form></div>"
+        )
+    cuerpo = "".join(filas)
+    return pagina(token, "ruta", f"Ruta del {fecha_bonita(fecha)}", cuerpo, ok,
+                  subtitulo=f"{len(lista)} entregas")
 
 
 # ── Chat ─────────────────────────────────────────────────────────────────────
