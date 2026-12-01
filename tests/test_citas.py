@@ -183,3 +183,34 @@ def test_sin_dias_abiertos_no_hay_oferta(monkeypatch):
 
     monkeypatch.setenv("CITAS_DIAS", "")
     assert citas.texto_oferta_entrega("2026-11-29") == ""
+
+
+def test_enviar_al_cliente_sin_contexto_no_truena(monkeypatch):
+    """Si no tenemos la conversación guardada, se avisa claro en vez de reventar."""
+    import asyncio
+
+    from agent import panel
+
+    async def sin_contexto(_tel):
+        return None
+
+    monkeypatch.setattr(panel, "contexto_de", sin_contexto)
+    ok, detalle = asyncio.run(panel.enviar_al_cliente("tt:xxx", "Hola"))
+    assert ok is False
+    assert "conversación" in detalle
+
+
+def test_enviar_al_cliente_exige_texto():
+    import asyncio
+
+    from agent import panel
+
+    ok, detalle = asyncio.run(panel.enviar_al_cliente("tt:xxx", "   "))
+    assert ok is False and "mensaje" in detalle
+
+
+def test_mensaje_para_pedir_numero_usa_el_nombre():
+    from agent import panel
+
+    assert "Gloria" in panel.PEDIR_NUMERO.format(coma_nombre=", Gloria")
+    assert "número de celular o WhatsApp" in panel.PEDIR_NUMERO.format(coma_nombre="")

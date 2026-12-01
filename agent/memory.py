@@ -8,6 +8,7 @@ que eventos de webhook ya se atendieron.
 SQLite en local, PostgreSQL en produccion.
 """
 
+import json
 import logging
 import os
 from datetime import datetime, timedelta, timezone
@@ -260,6 +261,24 @@ async def necesita_persona(telefono: str) -> bool:
     async with async_session() as session:
         fila = await session.get(Atencion, telefono)
     return bool(fila and fila.necesita_persona)
+
+
+async def contexto_de(telefono: str) -> dict | None:
+    """
+    Lo que hace falta para escribirle a alguien por su canal (conversation_id, account_id).
+    Devuelve None si no tenemos esa conversacion guardada.
+    """
+    if not telefono:
+        return None
+    async with async_session() as session:
+        fila = await session.get(Atencion, telefono)
+    if not fila:
+        return None
+    try:
+        contexto = json.loads(fila.contexto or "{}")
+    except ValueError:
+        contexto = {}
+    return contexto if isinstance(contexto, dict) else {}
 
 
 async def listar_atencion(limite: int = 200) -> list[dict]:

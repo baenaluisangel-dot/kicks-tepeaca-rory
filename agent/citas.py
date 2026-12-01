@@ -333,6 +333,21 @@ async def _citas_del_dia(fecha: str) -> list[dict]:
             for f in filas]
 
 
+async def citas_del_dia(fecha: str) -> list[dict]:
+    """Las entregas de un dia, completas y en orden de hora (para el panel)."""
+    async with async_session() as session:
+        filas = (
+            await session.execute(
+                select(CitaRuta).where(CitaRuta.fecha == fecha).order_by(CitaRuta.minuto)
+            )
+        ).scalars().all()
+    return [
+        {"minuto": f.minuto, "nombre": f.nombre, "ubicacion": f.ubicacion,
+         "canal": f.canal, "pedido": f.pedido, "lat": f.lat, "lon": f.lon}
+        for f in filas
+    ]
+
+
 def _validar_fecha(fecha: str, cfg: dict, hoy_iso: str) -> str | None:
     if fecha not in cfg["dias"]:
         abiertos = ", ".join(cfg["dias"]) or "ninguno"
