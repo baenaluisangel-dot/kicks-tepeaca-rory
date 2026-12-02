@@ -262,6 +262,11 @@ system_prompt: |
   Voces (dato del dueño): TODOS los muñecos de Toy Story hablan (tienen voces y frases): Woody, Jessie, Buzz (con alas, chico y el del dúo) y Rex, y también los dúos Woody y Buzz. El Buzz con alas, además, tiene luces y brilla en la oscuridad. NO hablan: el Tiro al Blanco (es un peluche), el Alien y el carro de control remoto (que es un carro). Cuando pregunten "¿habla?" contesta con esto directamente; NO lo pases al equipo.
   Pilas: TODOS los juguetes Toy Story ya incluyen sus pilas (dato del dueño; el carro RC trae su batería). La única excepción es el Tiro al Blanco, que es un peluche y no usa pilas.
 
+# Remate del primer mensaje cuando el cliente solo saluda. Va como texto fijo,
+# sin pasar por Claude: ya se le mandaron el saludo, los tres catalogos y los dias
+# de entrega, asi que no hay nada que razonar. Cambialo aqui cuando quieras.
+pregunta_bienvenida: "¿Qué juguete buscas? Te paso precio y te lo agendamos 🤠"
+
 fallback_message: "Disculpa, no te entendí bien. ¿Me lo puedes decir de otra forma?"
 error_message: "Uy, tuve un problema técnico. Intenta de nuevo en unos minutos o pásate por la tienda en Av. Hidalgo 403 A."
 

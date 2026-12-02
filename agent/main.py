@@ -22,7 +22,14 @@ from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
-from agent.brain import MAX_FOTOS_POR_RESPUESTA, es_solo_acuse, generar_respuesta, obtener_mensaje_error
+from agent.brain import (
+    MAX_FOTOS_POR_RESPUESTA,
+    es_saludo_sin_pregunta,
+    es_solo_acuse,
+    generar_respuesta,
+    obtener_mensaje_error,
+    obtener_pregunta_bienvenida,
+)
 from agent.catalogo import (
     ARCHIVO_CATALOGO_PDF,
     ARCHIVO_AUDIO_BIENVENIDA,
@@ -937,6 +944,9 @@ async def procesar_mensaje(msg: MensajeEntrante):
                         "turno; no uses enviar_catalogo.]"
                     )
 
+            # Queda en True si al cliente ya se le mando TODO el paquete de bienvenida.
+            # En ese caso, un "hola" pelado no necesita que Claude conteste nada.
+            bienvenida_completa = False
             if es_tiktok and not historial and not es_solo_acuse(msg.texto):
                 # Primer contacto: saludo con el catalogo y, enseguida, la oferta de entrega. Salen solos,
                 # sin depender de que Rory lo decida. Si el primer mensaje es solo un "gracias"/"ok"
@@ -958,6 +968,7 @@ async def procesar_mensaje(msg: MensajeEntrante):
                         nota += " También le avisó ya cuándo entregamos: no se lo repitas."
                     nota += " Contesta lo que preguntó, con precios si los pide.]"
                     texto_para_ia += nota
+                    bienvenida_completa = True
             if es_tiktok and not historial:
                 if await audio_bienvenida_tiktok(proveedor, msg.telefono, msg.contexto):
                     fotos_mandadas.append("la nota de voz de bienvenida")
@@ -1093,25 +1104,50 @@ async def procesar_mensaje(msg: MensajeEntrante):
                 lista_pendiente["datos"] = interactivo.lista_rutas(items)
                 return "OK: se enviara la lista de rutas al cliente. Si hay preguntas sin contestar, contestalas todas en tu texto; si no, escribe una frase muy corta o nada."
 
-            respuesta, es_respuesta_real = await generar_respuesta(
-                texto_para_ia,
-                historial,
-                enviar_foto,
-                enviar_catalogo,
-                plataforma,
-                modo,
-                avisar_equipo,
-                enviar_fotos_paquete if es_puebla and not es_tiktok else None,
-                None,
-                agendar_entrega if es_puebla and not es_tiktok else None,
-                (await listar_ejemplos(modo, 15))[::-1],
-                enviar_video if es_puebla else None,
-                lista_zonas_tool if es_puebla and not es_tiktok else None,
-                lista_dias_tool if es_puebla and not es_tiktok else None,
-                lista_rutas_tool if es_puebla and not es_tiktok else None,
-                ver_horarios=ver_horarios_ruta if es_tiktok and citas.citas_activas() else None,
-                agendar_cita=agendar_cita_ruta if es_tiktok and citas.citas_activas() else None,
-            )
+            if bienvenida_completa and es_saludo_sin_pregunta(msg.texto):
+                # El cliente solo saludo y ya recibio saludo, los tres catalogos y los dias
+                # de entrega. Lo unico que faltaba era el remate, y ese es texto fijo: no hay
+                # nada que razonar, asi que no se llama a Claude. Eran ~15,000 tokens por
+                # cliente nuevo para decir una frase que nunca cambia.
+                respuesta, es_respuesta_real = "", False
+                remate = obtener_pregunta_bienvenida()
+                if remate:
+                    await proveedor.enviar_mensaje(
+                        msg.telefono, remate, contexto_con_clave(msg.contexto, "remate")
+                    )
+                # Se guarda igual en el historial: si no, el siguiente mensaje del cliente
+                # volveria a verse como "primer contacto" y le llegarian los catalogos otra vez.
+                await guardar_mensaje(msg.telefono, "user", msg.texto)
+                await guardar_mensaje(
+                    msg.telefono,
+                    "assistant",
+                    "[El sistema le mando el saludo con los tres catalogos, los dias de "
+                    f"entrega y la pregunta: {remate}]",
+                )
+                logger.info(
+                    f"{msg.telefono}: saludo sin pregunta en primer contacto; "
+                    "la bienvenida ya lo cubre, no se llama a Claude"
+                )
+            else:
+                respuesta, es_respuesta_real = await generar_respuesta(
+                    texto_para_ia,
+                    historial,
+                    enviar_foto,
+                    enviar_catalogo,
+                    plataforma,
+                    modo,
+                    avisar_equipo,
+                    enviar_fotos_paquete if es_puebla and not es_tiktok else None,
+                    None,
+                    agendar_entrega if es_puebla and not es_tiktok else None,
+                    (await listar_ejemplos(modo, 15))[::-1],
+                    enviar_video if es_puebla else None,
+                    lista_zonas_tool if es_puebla and not es_tiktok else None,
+                    lista_dias_tool if es_puebla and not es_tiktok else None,
+                    lista_rutas_tool if es_puebla and not es_tiktok else None,
+                    ver_horarios=ver_horarios_ruta if es_tiktok and citas.citas_activas() else None,
+                    agendar_cita=agendar_cita_ruta if es_tiktok and citas.citas_activas() else None,
+                )
 
             enviado = await proveedor.enviar_mensaje(msg.telefono, respuesta, msg.contexto) if respuesta else True
 
