@@ -78,6 +78,37 @@ def _ttl_extendido() -> bool:
     return bool(CACHE_TTL) and CACHE_TTL not in ("5m", "default") and _soporta_ttl
 
 
+def _marcar_ultimo_mensaje(mensajes: list[dict]) -> list[dict]:
+    """
+    Pone un segundo punto de cache al final de la conversacion.
+
+    Para que sirve: cuando Rory usa una herramienta (mandar una foto, agendar), un
+    solo mensaje del cliente son 2 o 3 llamadas seguidas, y cada una vuelve a mandar
+    todo lo acumulado. El cache del system prompt no cubre esa parte porque va
+    despues. Con esta marca, la segunda y la tercera llamada releen lo de la primera
+    al 10% en vez de pagarlo completo.
+
+    Devuelve una copia: no se toca la lista que recibio el que nos llamo.
+    """
+    if not mensajes:
+        return mensajes
+
+    mensajes = [dict(m) for m in mensajes]
+    ultimo = mensajes[-1]
+    contenido = ultimo.get("content")
+
+    if isinstance(contenido, str):
+        ultimo["content"] = [
+            {"type": "text", "text": contenido, "cache_control": {"type": "ephemeral"}}
+        ]
+    elif isinstance(contenido, list) and contenido:
+        bloques = [dict(b) if isinstance(b, dict) else b for b in contenido]
+        if isinstance(bloques[-1], dict):
+            bloques[-1]["cache_control"] = {"type": "ephemeral"}
+            ultimo["content"] = bloques
+    return mensajes
+
+
 def _armar_system(estatico: str, dinamico: str):
     """
     Arma el system prompt partido en dos para que el cache sirva.
@@ -373,6 +404,19 @@ def obtener_mensaje_error() -> str:
     )
 
 
+def obtener_pregunta_bienvenida() -> str:
+    """
+    El remate del primer mensaje, cuando el cliente solo saludo.
+
+    Va como texto fijo, sin pasar por Claude: ya se le mandaron el saludo, los tres
+    catalogos y los dias de entrega, asi que no hay nada que razonar. Se puede
+    cambiar desde config/prompts.yaml sin tocar el codigo.
+    """
+    return cargar_config_prompts().get(
+        "pregunta_bienvenida", "¿Qué juguete buscas? Te paso precio y te lo agendamos 🤠"
+    )
+
+
 def obtener_mensaje_fallback() -> str:
     """Que decirle al cliente cuando no se entendio el mensaje."""
     return cargar_config_prompts().get(
@@ -408,6 +452,43 @@ _ACUSE = re.compile(
 def es_solo_acuse(texto: str) -> bool:
     """True si el mensaje es solo un agradecimiento, un 'ok' o un saludo de cierre."""
     return bool(_ACUSE.match((texto or "").strip()))
+
+
+# Primer mensaje que NO trae pregunta: "hola", "info", "me interesa", un emoji.
+# Para estos no hace falta Claude: la bienvenida ya le manda el saludo, los tres
+# catalogos y los dias de entrega, y el remate se manda como texto fijo. Son
+# ~15,000 tokens que se pagaban para decir "¿que juguete te interesa?".
+# Piezas de un saludo: "hola", "buenas tardes", "que tal"...
+_PIEZA_SALUDO = r"(?:hola+|ola|hol[ia]|buen[ao]?s?(?:\s+(?:d[ií]as?|tardes?|noches?))?|qu[eé] tal|hey|saludos)"
+# ...y de un interes sin pregunta concreta: "info", "precio", "me interesa".
+_PIEZA_INTERES = (
+    r"(?:info(?:rmaci[oó]n)?|informes|precios?|cu[aá]nto|me interesa|interesad[oa]|"
+    r"disponibles?|cat[aá]logos?|s[ií](?:\s+por\s+favor)?)"
+)
+# El mensaje completo tiene que ser SOLO esas piezas, en cualquier combinacion
+# ("hola buen dia", "buenas tardes info"). Si sobra una palabra, ya no es saludo
+# pelado: hay una pregunta de verdad y Rory tiene que contestarla.
+_UNA = f"(?:{_PIEZA_SALUDO}|{_PIEZA_INTERES})"
+_SALUDO_SECO = re.compile(
+    rf"^\W*{_UNA}(?:[\s,.!¡]+{_UNA})*\W*$",
+    re.IGNORECASE,
+)
+
+
+def es_saludo_sin_pregunta(texto: str) -> bool:
+    """
+    True si el mensaje es solo un saludo o un "me interesa", sin pregunta concreta.
+
+    OJO: se exige que sea TODO el mensaje. "hola, cuanto el Woody?" NO entra aqui:
+    ahi si hay que contestarle de verdad.
+    """
+    texto = (texto or "").strip()
+    if not texto:
+        return True
+    # Solo emojis o signos
+    if not any(c.isalnum() for c in texto):
+        return True
+    return bool(_SALUDO_SECO.match(texto))
 
 
 def _extraer_texto(respuesta) -> str:
@@ -740,7 +821,11 @@ async def generar_respuesta(
             model=MODELO,
             max_tokens=MAX_TOKENS,
             system=_armar_system(system_prompt, bloque_dinamico),
-            messages=mensajes,
+            messages=(
+                _marcar_ultimo_mensaje(mensajes)
+                if (USAR_CACHE and _soporta_cache)
+                else mensajes
+            ),
             **parametros_extra,
         )
 
