@@ -2128,6 +2128,8 @@ ANTHROPIC_API_KEY=sk-ant-...
 ANTHROPIC_MODEL=claude-sonnet-5-5   # claude-opus-5-5 | claude-sonnet-5-5 | claude-haiku-5-5
 ANTHROPIC_EFFORT=low                # low | medium | high — vacio para no enviarlo
 # ANTHROPIC_MAX_TOKENS=4096         # opcional, default 4096
+ANTHROPIC_CACHE=1                   # cache de prompt: 0 lo apaga
+ANTHROPIC_CACHE_TTL=1h              # vacio = 5 min | 1h
 
 # ── Proveedor de WhatsApp (zernio | meta) ─────────────────
 WHATSAPP_PROVIDER=

@@ -46,6 +46,62 @@ ESFUERZO = os.getenv("ANTHROPIC_EFFORT", "low").strip()
 # pregunta que exija pensar un poco deja al agente sin espacio para contestar.
 MAX_TOKENS = int(os.getenv("ANTHROPIC_MAX_TOKENS") or "4096")
 
+# ── Cache de prompt ────────────────────────────────────────────────────────
+# Las instrucciones de Rory (prompts.yaml + modo Puebla + bloque del canal +
+# herramientas) pesan ~15,000 tokens y son IGUALES en cada mensaje. Sin cache se
+# cobran completas cada vez: ahi se va casi todo el gasto de la API.
+# Con cache, Anthropic las guarda y las relee al 10% del precio.
+# Pon ANTHROPIC_CACHE=0 en el .env para apagarlo.
+USAR_CACHE = os.getenv("ANTHROPIC_CACHE", "1").strip() != "0"
+
+# Cuanto dura el cache. Vacio = 5 minutos (lo normal). "1h" = una hora.
+# Con el volumen de Rory (un mensaje cada varios minutos) 5 minutos se vence
+# demasiado seguido y se vuelve a pagar completo; "1h" escribe el cache una vez
+# y lo relee toda la hora. Cuesta el doble escribirlo y vale muchisimo la pena.
+CACHE_TTL = os.getenv("ANTHROPIC_CACHE_TTL", "").strip().lower()
+BETA_TTL = "extended-cache-ttl-2025-04-11"
+
+# Si la API los rechaza, se reintenta sin ellos y se recuerda para las siguientes.
+_soporta_cache = True
+_soporta_ttl = True
+
+
+def _es_error_de_cache(error: Exception) -> bool:
+    """True solo si la llamada se rechazo POR el cache_control."""
+    if getattr(error, "status_code", None) != 400:
+        return False
+    return "cache_control" in str(error).lower()
+
+
+def _ttl_extendido() -> bool:
+    """True si hay que pedir un cache de mas de 5 minutos (requiere el header beta)."""
+    return bool(CACHE_TTL) and CACHE_TTL not in ("5m", "default") and _soporta_ttl
+
+
+def _armar_system(estatico: str, dinamico: str):
+    """
+    Arma el system prompt partido en dos para que el cache sirva.
+
+    El corte NO es cosmetico: el cache solo funciona si el texto anterior al corte
+    es byte por byte el mismo que la vez pasada. Por eso lo que cambia (la agenda
+    del dia, las existencias) va DESPUES del corte; si fuera antes, cada mensaje
+    seria un cache nuevo y no ahorrariamos nada.
+
+    El orden del contenido es el mismo de siempre: Rory lee exactamente lo mismo.
+    """
+    if not (USAR_CACHE and _soporta_cache):
+        return estatico + dinamico
+
+    control = {"type": "ephemeral"}
+    if _ttl_extendido():
+        control["ttl"] = CACHE_TTL
+
+    bloques = [{"type": "text", "text": estatico, "cache_control": control}]
+    if dinamico:
+        bloques.append({"type": "text", "text": dinamico})
+    return bloques
+
+
 # Los modelos mas viejos no aceptan output_config. Si la primera llamada falla por eso,
 # se reintenta sin el parametro y se recuerda para las siguientes.
 _soporta_esfuerzo = True
@@ -591,7 +647,7 @@ async def generar_respuesta(
         guardar esos avisos en el historial: si se guardaran, quedarian contaminando
         el contexto de todos los mensajes siguientes.
     """
-    global _soporta_esfuerzo
+    global _soporta_esfuerzo, _soporta_cache, _soporta_ttl
 
     if not mensaje or len(mensaje.strip()) < 2:
         return obtener_mensaje_fallback(), False
@@ -634,12 +690,15 @@ async def generar_respuesta(
             if e.get("nota"):
                 bloque += f"(Nota: {e['nota']})\n"
         system_prompt += bloque
+    # Hasta aqui todo es FIJO: es lo que se va a cachear. Abajo va lo que cambia
+    # (la agenda del dia y las existencias), que por eso se arma aparte.
+    bloque_dinamico = ""
     try:
-        system_prompt += "\n\n" + await texto_calendario(modo)
+        bloque_dinamico += "\n\n" + await texto_calendario(modo)
     except Exception as e:  # noqa: BLE001 — sin calendario Rory contesta igual
         logger.error(f"No se pudo armar el calendario: {e}")
     try:
-        system_prompt += "\n\n" + texto_stock(modo)
+        bloque_dinamico += "\n\n" + texto_stock(modo)
     except Exception as e:  # noqa: BLE001 — sin existencias Rory contesta igual
         logger.error(f"No se pudo armar el bloque de existencias: {e}")
     extras = {"output_config": {"effort": ESFUERZO}} if (_soporta_esfuerzo and ESFUERZO) else {}
@@ -672,10 +731,15 @@ async def generar_respuesta(
             herramientas.append(HERRAMIENTA_EQUIPO)
         if herramientas:
             parametros_extra = {**parametros_extra, "tools": herramientas}
+        if USAR_CACHE and _soporta_cache and _ttl_extendido():
+            parametros_extra = {
+                **parametros_extra,
+                "extra_headers": {"anthropic-beta": BETA_TTL},
+            }
         return await client.messages.create(
             model=MODELO,
             max_tokens=MAX_TOKENS,
-            system=system_prompt,
+            system=_armar_system(system_prompt, bloque_dinamico),
             messages=mensajes,
             **parametros_extra,
         )
@@ -683,7 +747,32 @@ async def generar_respuesta(
     try:
         respuesta = await _llamar(extras)
     except Exception as e:  # noqa: BLE001
-        if extras and _es_error_de_esfuerzo(e):
+        if _es_error_de_cache(e):
+            # Dos escalones: si falla el cache de 1 hora, se baja al de 5 minutos
+            # antes de rendirse. Asi un ttl mal soportado no nos quita TODO el ahorro.
+            if _ttl_extendido():
+                logger.warning(
+                    f"La API rechazo el cache de {CACHE_TTL}; se reintenta con el de 5 minutos."
+                )
+                _soporta_ttl = False
+            else:
+                logger.warning("La API rechazo el cache de prompt; se reintenta sin cache.")
+                _soporta_cache = False
+            try:
+                respuesta = await _llamar(extras)
+            except Exception as e2:  # noqa: BLE001
+                if _es_error_de_cache(e2) and _soporta_cache:
+                    logger.warning("Tampoco acepto el cache de 5 minutos; se apaga el cache.")
+                    _soporta_cache = False
+                    try:
+                        respuesta = await _llamar(extras)
+                    except Exception as e3:  # noqa: BLE001
+                        logger.error(f"Error llamando a Claude: {e3}")
+                        return obtener_mensaje_error(), False
+                else:
+                    logger.error(f"Error llamando a Claude: {e2}")
+                    return obtener_mensaje_error(), False
+        elif extras and _es_error_de_esfuerzo(e):
             logger.warning(
                 f"El modelo {MODELO} no acepta output_config.effort; se reintenta sin ese parametro."
             )
@@ -792,8 +881,13 @@ async def generar_respuesta(
         logger.warning("Claude devolvio una respuesta sin texto")
         return obtener_mensaje_fallback(), False
 
+    uso = respuesta.usage
+    escrito = getattr(uso, "cache_creation_input_tokens", 0) or 0
+    leido = getattr(uso, "cache_read_input_tokens", 0) or 0
     logger.info(
         f"Respuesta generada con {MODELO} "
-        f"({respuesta.usage.input_tokens} in / {respuesta.usage.output_tokens} out)"
+        f"({uso.input_tokens} in / {uso.output_tokens} out"
+        + (f" / cache: {leido} leidos, {escrito} escritos" if (escrito or leido) else "")
+        + ")"
     )
     return texto, True
